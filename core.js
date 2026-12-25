@@ -27,7 +27,8 @@
     sep: (line = true, big = false) => ({ id: uid(), type: 'sep', line, big }),
     buttons: items => ({ id: uid(), type: 'buttons', items: items || [make.button()] }),
     button: (label = '', url = '', emoji = '') => ({ label, url, emoji }),
-    message: (name, blocks) => ({ id: uid(), name: name || 'Nouveau message', channel: '', who: { name: '', avatar: '' }, silent: false, ping: false, sent: [], updated: Date.now(), blocks: blocks || [make.card('#5865f2')] }),
+    list: rows => ({ id: uid(), type: 'list', rows: rows || [] }),
+    message: (name, blocks) => ({ id: uid(), name: name || 'Nouveau message', channel: '', dest: '', who: { name: '', avatar: '' }, silent: false, ping: false, sent: [], updated: Date.now(), blocks: blocks || [make.card('#5865f2')] }),
   };
 
   const cleanMedia = m => {
@@ -47,6 +48,7 @@
       case 'text': return { id, type: 'text', md: str(b.md) };
       case 'section': return { id, type: 'section', md: str(b.md), side: b.side === 'button' ? 'button' : 'image', image: cleanMedia(b.image), button: cleanButton(b.button) };
       case 'gallery': return { id, type: 'gallery', items: arr(b.items).slice(0, LIM.gallery).map(cleanMedia) };
+      case 'list': return { id, type: 'list', rows: arr(b.rows).slice(0, 200).map(r => ({ st: STATES.includes(r && r.st) ? r.st : 'ok', name: str(r && r.name, 100), deal: str(r && r.deal, 200) })) };
       case 'sep': return { id, type: 'sep', line: b.line !== false, big: !!b.big };
       case 'buttons': return { id, type: 'buttons', items: arr(b.items).slice(0, LIM.buttons).map(cleanButton) };
     }
@@ -57,17 +59,72 @@
     if (!m || typeof m !== 'object' || !Array.isArray(m.blocks)) return null;
     const who = m.who && typeof m.who === 'object' ? m.who : {};
     return {
-      id: str(m.id, 40) || uid(), name: str(m.name, 80) || 'Sans nom', channel: str(m.channel, 100),
+      id: str(m.id, 40) || uid(), name: str(m.name, 80) || 'Sans nom', channel: str(m.channel, 100), dest: str(m.dest, 60),
       who: { name: str(who.name, 120), avatar: str(who.avatar, 2000) }, silent: !!m.silent, ping: !!m.ping,
       sent: arr(m.sent).filter(s => s && /^\d{15,22}$/.test(s.id) && s.dest).map(s => ({ id: s.id, dest: str(s.dest, 60), channel: str(s.channel, 24), guild: str(s.guild, 24), at: +s.at || 0, ...(s.legacy ? { legacy: true } : {}) })),
       updated: +m.updated || Date.now(), blocks: m.blocks.map(b => cleanBlock(b)).filter(Boolean),
     };
   }
 
+  /* ---------- liste de boutiques ---------- */
+  const STATES = ['ok', 'new', 'pause', 'head'], SHOPS = 'tes boutiques';
+  const listMd = b => b.rows.length ? b.rows.map(r => {
+    const n = r.name.trim(), d = r.deal.trim();
+    if (r.st === 'head') return `### ${n}`;
+    if (r.st === 'pause') return `🟠 ${n}・${d || 'en pause'}`;
+    return `${r.st === 'new' ? '🆕' : '🟢'} **${n}**${d ? '・' + d : ''}`;
+  }).join('\n') : `[[${SHOPS}]]`;
+  // Une ligne par boutique, écrite comme on veut : « Amazon 30 % », « Zara : 50% », « Mode : » pour un titre.
+  function parseList(text) {
+    return str(text).split('\n').map(l => l.trim().replace(/^[-*•]\s+/, '')).filter(Boolean).slice(0, 200).map(l => {
+      let st = 'ok'; const m = /^(🟢|🆕|🟠|🔴|#{1,3}\s)\s*/u.exec(l); if (m) { l = l.slice(m[0].length); st = m[1] === '🟢' ? 'ok' : m[1] === '🆕' ? 'new' : m[1][0] === '#' ? 'head' : 'pause'; }
+      l = l.replace(/\*\*|~~/g, '').trim();
+      if (st === 'head' || /^[^:]+:$/.test(l)) return { st: 'head', name: l.replace(/\s*:$/, ''), deal: '' };
+      const cut = /^(.+?)(?:\s*[:|;\t・=]\s*|\s+[-–—]\s+)(.+)$/.exec(l) || /^(.+?)\s+([-−]?\s?\d+(?:[.,]\d+)?\s*(?:%|€|euros?).*)$/i.exec(l);
+      const name = (cut ? cut[1] : l).trim(), deal = cut ? cut[2].trim() : '';
+      if (st === 'ok' && /pause|indispo|rupture|bient[ôo]t/i.test(deal)) st = 'pause';
+      return { st, name, deal };
+    });
+  }
+  const listText = b => b.rows.map(r => r.st === 'head' ? `${r.name} :` : `${r.st === 'new' ? '🆕 ' : r.st === 'pause' ? '🟠 ' : ''}${r.name}${r.deal ? ' : ' + r.deal : ''}`).join('\n');
+  const mdOf = b => b.type === 'list' ? listMd(b) : b.md;
+
   /* ---------- parcours ---------- */
   function* walk(msg) { for (const b of msg.blocks) { yield { b, list: msg.blocks, card: null }; if (b.type === 'card') for (const c of b.items) yield { b: c, list: b.items, card: b }; } }
   const find = (msg, id) => { for (const x of walk(msg)) if (x.b.id === id) return x; return null; };
   function* medias(msg) { for (const { b, card } of walk(msg)) { if (b.type === 'gallery') for (const m of b.items) yield { m, b, card }; if (b.type === 'section' && b.side === 'image') yield { m: b.image, b, card }; } }
+
+  /* ---------- cases à compléter ---------- */
+  function* fields(msg) {
+    for (const { b } of walk(msg)) {
+      const btns = b.type === 'buttons' ? b.items : b.type === 'section' && b.side === 'button' ? [b.button] : [];
+      if (b.md != null) yield { o: b, k: 'md' };
+      if (b.type === 'list') for (const r of b.rows) { yield { o: r, k: 'name' }; yield { o: r, k: 'deal' }; }
+      for (const x of btns) { yield { o: x, k: 'label' }; yield { o: x, k: 'url', url: true }; }
+      for (const m of b.type === 'gallery' ? b.items : b.type === 'section' && b.side === 'image' ? [b.image] : []) if (m.kind === 'banner') { yield { o: m, k: 'title', plain: true }; yield { o: m, k: 'sub', plain: true }; }
+      if (b.type === 'list' && !b.rows.length) yield { list: b };
+    }
+  }
+  const holes = msg => [...new Set([...fields(msg)].flatMap(f => f.list ? [SHOPS] : [...f.o[f.k].matchAll(HOLE)].map(m => m[1])))];
+  function parseChannel(v) {
+    const s = str(v).trim(), l = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/channels\/(\d{15,22})\/(\d{15,22})\/?/.exec(s), i = /^(?:<#)?(\d{15,22})>?$/.exec(s);
+    return l ? { guild: l[1], id: l[2] } : i ? { guild: '', id: i[1] } : null;
+  }
+  /* Remplit les cases. Un salon devient une mention dans un texte et un lien dans un bouton. Sans réponse valable, la case reste. */
+  function fill(msg, answers, guild = '') {
+    let n = 0;
+    for (const f of fields(msg)) {
+      if (f.list) { const rows = parseList(answers[SHOPS]); if (rows.length) { f.list.rows = rows; n++; } continue; }
+      f.o[f.k] = f.o[f.k].replace(HOLE, (all, label) => {
+        const v = str(answers[label]).trim(); if (!v) return all;
+        const ch = parseChannel(v); let out = v;
+        if (f.url) out = ch ? (ch.guild || guild) ? `https://discord.com/channels/${ch.guild || guild}/${ch.id}` : all : okUrl(v, true) ? v : all;
+        else if (ch) out = f.plain ? all : `<#${ch.id}>`;
+        if (out !== all) n++; return out;
+      });
+    }
+    return n;
+  }
 
   // Chaque image gardée dans le navigateur : fichier envoyé tel quel, ou photo de fond d'une bannière.
   function* refs(msg) { for (const { m } of medias(msg)) { const k = m.kind === 'file' ? 'ref' : m.kind === 'banner' && m.photo ? 'photo' : ''; if (k) yield { m, k, ref: m[k] }; } }
@@ -99,7 +156,7 @@
     };
     const conv = (b, color) => {
       switch (b.type) {
-        case 'text': return { type: 10, content: b.md };
+        case 'text': case 'list': return { type: 10, content: mdOf(b) };
         case 'section': return { type: 9, components: [{ type: 10, content: b.md }], accessory: b.side === 'button' ? button(b.button) : { type: 11, media: { url: media(b.image, color) }, ...extras(b.image) } };
         case 'gallery': return { type: 12, items: b.items.map(m => ({ media: { url: media(m, color) }, ...extras(m) })) };
         case 'sep': return { type: 14, divider: b.line, spacing: b.big ? 2 : 1 };
@@ -123,7 +180,7 @@
     let text = 0, comps = 0;
     for (const { b } of walk(msg)) {
       comps++;
-      if (b.type === 'text') text += b.md.length;
+      if (b.type === 'text' || b.type === 'list') text += mdOf(b).length;
       if (b.type === 'section') { text += b.md.length; comps += 2; }
       if (b.type === 'buttons') comps += b.items.length;
     }
@@ -171,15 +228,18 @@
       }
     };
     const button = (b, id) => {
+      for (const m of (b.label + ' ' + b.url).matchAll(HOLE)) (holes[id] = holes[id] || []).push(m[1]);
       if (!b.label.trim() && !b.emoji.trim()) add('stop', "Un bouton n'a pas de texte.", id);
       if (b.label.trim().length > LIM.label) add('stop', `Un bouton dépasse ${LIM.label} caractères.`, id);
       if (!b.url.trim()) add('stop', `Le bouton « ${b.label || 'sans nom'} » n'a pas de lien.`, id);
+      else if (/\[\[/.test(b.url)) return;
       else if (!okUrl(b.url, true)) add('stop', `Le lien du bouton « ${b.label || 'sans nom'} » n'est pas valide. Il commence par https://`, id);
       else if (b.url.trim().length > LIM.url) add('stop', `Le lien du bouton « ${b.label} » dépasse ${LIM.url} caractères.`, id);
     };
     for (const { b } of walk(msg)) {
       if (b.type === 'card' && !b.items.length) add('stop', 'Une carte est vide.', b.id);
       if (b.type === 'text') text(b.md, b.id);
+      if (b.type === 'list') { text(listMd(b), b.id); if (b.rows.some(r => !r.name.trim())) add('stop', "Une ligne de la liste n'a pas de nom.", b.id); }
       if (b.type === 'section') { text(b.md, b.id); b.side === 'button' ? button(b.button, b.id) : media(b.image, b.id); }
       if (b.type === 'gallery') { if (!b.items.length) add('stop', "Un bloc image n'a pas d'image.", b.id); b.items.forEach(m => media(m, b.id)); if (b.items.length > 1 && b.items.some(m => m.kind === 'banner')) add('warn', 'Discord recadre les images côte à côte. Mets ta bannière seule dans son bloc.', b.id); }
       if (b.type === 'buttons') { if (!b.items.length) add('stop', 'Un bloc boutons est vide.', b.id); b.items.forEach(x => button(x, b.id)); }
@@ -196,6 +256,7 @@
       const shell = card && !(top.length && top[top.length - 1]._of === card.id);
       if (cost.text > left.text || cost.comps + (shell ? 1 : 0) > left.comps) {
         if (!fresh && top.length) { out.push([]); return put(b, card, true); }
+        if (b.type === 'list' && cost.text > LIM.text) { const h = b.rows.length >> 1; put({ ...b, rows: b.rows.slice(0, h) }, card, true); return put({ id: uid(), type: 'list', rows: b.rows.slice(h) }, card); }
         if (b.md != null && cost.text > LIM.text) {
           let at = b.md.lastIndexOf('\n', LIM.text - 1); const h = b.md.lastIndexOf('\n#', LIM.text - 1); if (h > LIM.text / 3) at = h; if (at < 1) at = b.md.lastIndexOf(' ', LIM.text - 1); if (at < 1) at = LIM.text;
           const rest = b.md.slice(at).replace(/^\s/, ''); put({ ...b, md: b.md.slice(0, at) }, card, true); return put({ id: uid(), type: 'text', md: rest }, card);
@@ -310,7 +371,7 @@
     if (typeof j === 'string') { try { j = JSON.parse(j.trim().replace(/^```\w*\n|```$/g, '')); } catch { throw new Error("Ce texte n'est pas du JSON valide. Copie-le en entier, accolades comprises."); } }
     if (!j || typeof j !== 'object') throw new Error('Ce JSON ne contient pas de message Discord.');
     const notes = new Set();
-    if (j.app === 'enseigne') return { messages: arr(j.messages).map(cleanMessage).filter(Boolean).map(m => ({ ...m, id: uid(), sent: [] })), images: j.images && typeof j.images === 'object' ? j.images : {}, notes: [] };
+    if (j.app === 'enseigne') return { messages: arr(j.messages).map(cleanMessage).filter(Boolean).map(m => ({ ...m, id: uid(), sent: [], dest: '' })), images: j.images && typeof j.images === 'object' ? j.images : {}, notes: [] };
     let list = Array.isArray(j) ? (j[0] && (j[0].embeds || j[0].components || j[0].content || j[0].data) ? j : [{ embeds: j }])
       : Array.isArray(j.messages) ? j.messages : j.data ? [j] : (j.embeds || j.components || j.content) ? [j]
       : (j.title || j.description || j.fields || j.author) ? [{ embeds: [j] }] : j.embed ? [{ content: j.content, embeds: [j.embed] }] : [];
@@ -417,5 +478,5 @@
     return { text: `Discord a répondu : ${(body && body.message) || 'erreur ' + status}` };
   }
 
-  return { LIM, MOTIFS, make, banner, link, uid, cleanMessage, walk, find, medias, refs, toPayload, identity, count, split, validate, markdown, esc, emojiImg, customImg, parseEmoji, fromJSON, toJS, toPy, parseWebhook, parseLink, explain, okUrl, when, hex, HOLE, SHORT };
+  return { LIM, MOTIFS, make, banner, link, uid, cleanMessage, SHOPS, mdOf, parseList, listText, holes, fill, parseChannel, walk, find, medias, refs, toPayload, identity, count, split, validate, markdown, esc, emojiImg, customImg, parseEmoji, fromJSON, toJS, toPy, parseWebhook, parseLink, explain, okUrl, when, hex, HOLE, SHORT };
 });

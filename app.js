@@ -24,7 +24,7 @@
   };
   const P = {
     card: '<rect x="3" y="2" width="30" height="20" rx="3"/><path d="M4.5 3v18" stroke-width="3.5"/><path d="M12 9h15M12 15h10"/>', text: '<path d="M4 5h28M4 12h28M4 19h17"/>', section: '<path d="M3 5h15M3 12h15M3 19h10"/><rect x="23" y="5" width="10" height="13" rx="2"/>',
-    banner: '<rect x="2" y="4" width="32" height="16" rx="3"/><path d="M8 12h14" stroke-width="4"/>', image: '<rect x="4" y="2" width="28" height="20" rx="3"/><path d="m5 18 8-7 6 5 4-3 8 6"/>', sep: '<path d="M2 12h32"/><path d="M8 4h20M8 20h20" opacity=".35"/>', buttons: '<rect x="2" y="6" width="19" height="12" rx="4"/><path d="M27 8h6M27 16h6M30 5v0" opacity=".5"/>',
+    banner: '<rect x="2" y="4" width="32" height="16" rx="3"/><path d="M8 12h14" stroke-width="4"/>', image: '<rect x="4" y="2" width="28" height="20" rx="3"/><path d="m5 18 8-7 6 5 4-3 8 6"/>', list: '<path d="M12 5h20M12 12h20M12 19h13"/><path d="M4 5h.01M4 12h.01M4 19h.01" stroke-width="4.5"/>', sep: '<path d="M2 12h32"/><path d="M8 4h20M8 20h20" opacity=".35"/>', buttons: '<rect x="2" y="6" width="19" height="12" rx="4"/><path d="M27 8h6M27 16h6M30 5v0" opacity=".5"/>',
   };
   const svg = (n, w = 20) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
   const pic = n => `<svg viewBox="0 0 36 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
@@ -32,14 +32,14 @@
   const CODES = Object.fromEntries(EMOJIS.map(x => [x.k[0], x.e]));
   const SWATCHES = ['#5865f2', '#3e9bff', '#12a594', '#30a46c', '#a3c93a', '#f5a524', '#f76b15', '#e5484d', '#d6409f', '#8e4ec6', '#dfe0e2'];
   const NAMES = ['Bleu Discord', 'Azur', 'Turquoise', 'Vert', 'Citron', 'Ambre', 'Orange', 'Rouge', 'Rose', 'Violet', 'Blanc'];
-  const KIND = { card: 'Carte', text: 'Texte', section: 'Texte avec image ou bouton', gallery: 'Image', sep: 'Séparateur', buttons: 'Boutons' };
+  const KIND = { card: 'Carte', text: 'Texte', section: 'Texte avec image ou bouton', gallery: 'Image', list: 'Liste de boutiques', sep: 'Séparateur', buttons: 'Boutons' };
   const MOTIF = { faisceau: 'Faisceau', relief: 'Relief', trame: 'Trame', echo: 'Écho', degrade: 'Dégradé', nu: 'Uni', photo: 'Ta photo' };
 
   /* ---------- état et sauvegarde ---------- */
   let S, sel = null, storageOk = true, botToken = '', botInfo = null, lastJSON = '';
   const hist = new Map(); let lastTag = '', lastAt = 0;
   const files = new Map(); // ref -> { blob, url }
-  const fresh = () => ({ msgs: [], cur: '', dests: [], book: [], emojis: [], prefs: { theme: 'dark', phone: false } });
+  const fresh = () => ({ msgs: [], cur: '', dests: [], book: [], emojis: [], answers: {}, prefs: { theme: 'dark', phone: false } });
   function clean(j) {
     const s = fresh(), A = v => Array.isArray(v) ? v : [], id = v => /^\d{15,22}$/.test(v);
     if (!j || typeof j !== 'object') return s;
@@ -48,7 +48,8 @@
     s.dests = A(j.dests).filter(d => d && d.id && (d.kind === 'bot' ? id(d.channel) : d.hook && id(d.hook.id) && d.hook.token)).map(d => ({ ...d, label: String(d.label || 'Salon'), thread: id(d.thread) ? d.thread : '' }));
     s.book = A(j.book).filter(b => b && id(b.id) && ['role', 'channel', 'user'].includes(b.kind)).map(b => ({ id: b.id, kind: b.kind, name: String(b.name || '?').slice(0, 100), color: C.hex(b.color) }));
     s.emojis = A(j.emojis).filter(e => e && id(e.id) && /^\w{2,32}$/.test(e.name)).map(e => ({ id: e.id, name: e.name, animated: !!e.animated }));
-    if (j.prefs && ['dark', 'ash', 'light'].includes(j.prefs.theme)) s.prefs = { theme: j.prefs.theme, phone: !!j.prefs.phone, dest: String(j.prefs.dest || ''), lang: ['js', 'py', 'json'].includes(j.prefs.lang) ? j.prefs.lang : 'js' };
+    if (j.answers && typeof j.answers === 'object') for (const [k, v] of Object.entries(j.answers).slice(0, 200)) if (typeof v === 'string') s.answers[k] = v.slice(0, 4000);
+    if (j.prefs && ['dark', 'ash', 'light'].includes(j.prefs.theme)) s.prefs = { theme: j.prefs.theme, phone: !!j.prefs.phone, guild: /^\d{15,22}$/.test(j.prefs.guild) ? j.prefs.guild : '', lang: ['js', 'py', 'json'].includes(j.prefs.lang) ? j.prefs.lang : 'js' };
     return s;
   }
   function load() { let raw = null; try { raw = localStorage.getItem(KEY); } catch { storageOk = false; } lastJSON = raw || ''; try { return clean(JSON.parse(raw)); } catch { return fresh(); } }
@@ -120,7 +121,7 @@
   const md = s => `<div class="d-md">${s.trim() ? C.markdown(s, ctx()) : '<span class="d-small">Texte vide</span>'}</div>`;
   function leafHTML(b, color) {
     switch (b.type) {
-      case 'text': return md(b.md);
+      case 'text': case 'list': return md(C.mdOf(b));
       case 'section': return `<div class="d-sec ${b.side === 'button' ? 'btn' : ''}">${md(b.md)}${b.side === 'button' ? btnHTML(b.button) : `<div class="d-thumb ${b.image.spoiler ? 'spoil' : ''}">${mediaHTML(b.image, color)}</div>`}</div>`;
       case 'gallery': return b.items.length ? `<div class="d-gal n${b.items.length}">${b.items.map(m => `<div class="d-img ${m.spoiler ? 'spoil' : ''}">${mediaHTML(m, color)}</div>`).join('')}</div>` : ph('Image à choisir');
       case 'sep': return `<hr class="d-sep ${b.line ? '' : 'no'} ${b.big ? 'big' : ''}">`;
@@ -155,7 +156,13 @@
 
   document.addEventListener('load', e => { const b = e.target.closest && e.target.closest('.blk.sel'); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'instant' }); }, true);
 
-  const dest = () => S.dests.find(d => d.id === S.prefs.dest) || S.dests[0];
+  // Chaque message retient son salon. Sinon on le devine par le nom, jamais au hasard entre plusieurs.
+  const key = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const ownDest = m => S.dests.find(d => d.id === m.dest) || S.dests.find(d => m.sent.some(s => s.dest === d.id)) || S.dests.find(d => key(m.channel) && key(d.label) === key(m.channel) && free(d, m)) || (S.dests.length === 1 && free(S.dests[0], m) ? S.dests[0] : undefined);
+  // Un salon déjà pris par un autre message n'est jamais proposé tout seul.
+  const free = (d, m) => !S.msgs.some(x => x !== m && (x.dest === d.id || x.sent.some(s => s.dest === d.id)));
+  const dest = () => ownDest(msg()) || S.dests[0];
+  const guild = () => S.prefs.guild || (S.dests.find(d => d.guild) || {}).guild || '';
   const shownName = () => { const d = dest(); return msg().who.name.trim() && !(d && d.kind === 'bot') ? msg().who.name.trim() : d ? d.name || 'Ton bot' : 'Ton serveur'; };
   const initial = () => (shownName().match(/[\p{L}\d]/u) || ['E'])[0].toUpperCase();
   let issues = []; const hole = i => i.text.startsWith('À compléter');
@@ -173,13 +180,13 @@
     $('#chan').textContent = m.channel || (d ? d.label.replace(/^#/, '') : 'ton-salon');
     const h = stack(); $('#undo').disabled = !h.u.length; $('#redo').disabled = !h.r.length;
     issues = C.validate(m, checkOpt());
-    const stops = issues.filter(i => i.level === 'stop' && !hole(i)).length, holes = $('#blocks').querySelectorAll('.d-hole').length, n = C.count(m), mt = $('#meter');
+    const stops = issues.filter(i => i.level === 'stop' && !hole(i)).length, holes = C.holes(m).length, n = C.count(m), mt = $('#meter');
     mt.dataset.l = stops ? 'stop' : issues.length ? 'warn' : 'ok';
     mt.textContent = stops ? `${stops} à corriger` : holes ? `${holes} à compléter` : issues.length ? `${issues.length} à vérifier` : `Prêt, ${n.text} sur ${C.LIM.text}`;
     mt.title = `${n.text} caractères sur ${C.LIM.text}, ${n.comps} éléments sur ${C.LIM.comps}`;
     const on = $('#msgs [aria-current=true]'); if (on) { on.querySelector('b').textContent = m.name; on.querySelector('small').textContent = sub(m); on.querySelector('i').style.cssText = '--dot:' + dot(m); }
     document.querySelectorAll('.issues').forEach(l => l.replaceWith(issueList()));
-    for (const f of document.querySelectorAll('[data-count]')) { const w = C.find(m, f.dataset.count); if (w) f.textContent = `${w.b.md.length} caractères ici, ${n.text} sur ${C.LIM.text} au total`; }
+    for (const f of document.querySelectorAll('[data-count]')) { const w = C.find(m, f.dataset.count); if (w) f.textContent = `${C.mdOf(w.b).length} caractères ici, ${n.text} sur ${C.LIM.text} au total`; }
   }
   const dot = m => (m.blocks.find(b => b.color) || {}).color || '#8a8b93';
   const sub = m => { const a = Math.max(0, ...m.sent.map(s => s.at)); return a ? m.updated > a ? 'Modifié depuis la publication' : 'Publié ' + C.when(a / 1000, 'R') : 'Brouillon'; };
@@ -221,7 +228,7 @@
 
   /* ---------- actions sur les blocs ---------- */
   const NEW = {
-    card: () => C.make.card(((msg().blocks.filter(b => b.color).pop()) || {}).color || '#5865f2', [C.make.text('')]), text: () => C.make.text(''), section: () => C.make.section(''), banner: () => C.make.gallery([C.banner('Titre')]), image: () => C.make.gallery([C.link()]), sep: () => C.make.sep(), buttons: () => C.make.buttons(),
+    card: () => C.make.card(((msg().blocks.filter(b => b.color).pop()) || {}).color || '#5865f2', [C.make.text('')]), text: () => C.make.text(''), list: () => C.make.list(), section: () => C.make.section(''), banner: () => C.make.gallery([C.banner('Titre')]), image: () => C.make.gallery([C.link()]), sep: () => C.make.sep(), buttons: () => C.make.buttons(),
   };
   function add(kind) {
     const b = NEW[kind]();
@@ -420,10 +427,35 @@
   function buttonEditor(get, head) {
     const up = (k, v) => edit(() => { get()[k] = v; }, 'b' + k), b = get(); let emo;
     const d = el('div', { class: 'drawer', hidden: true });
-    return el('div', { class: 'item' }, head && head(), field('Texte du bouton', input(b.label, v => up('label', v), { maxlength: C.LIM.label })), field('Lien', input(b.url, v => up('url', v), { type: 'url', placeholder: 'https://', inputmode: 'url' }), 'Pour un salon : clic droit dessus dans Discord, Copier le lien.'),
+    const toChan = () => { const l = guild() ? S.book.filter(x => x.kind === 'channel').slice(0, 12) : []; return l.length ? el('div', { class: 'chips' }, l.map(x => btn('# ' + x.name, e => { const u = `https://discord.com/channels/${guild()}/${x.id}`; up('url', u); e.target.closest('.item').querySelector('input[type=url]').value = u; }))) : null; };
+    return el('div', { class: 'item' }, head && head(), field('Texte du bouton', input(b.label, v => up('label', v), { maxlength: C.LIM.label })), field('Lien', input(b.url, v => up('url', v), { type: 'url', placeholder: 'https://', inputmode: 'url' }), 'Pour un salon : clic droit dessus dans Discord, Copier le lien.'), toChan(),
       el('div', { class: 'f' }, el('span', {}, 'Emoji'), el('div', { class: 'row', style: 'justify-content:flex-start' }, emo = btn(b.emoji || 'Choisir', () => { d.hidden = !d.hidden; if (!d.hidden && !d.children.length) d.append(...emojiGrid(x => { up('emoji', x); emo.textContent = x; d.hidden = true; })); }), btn('Retirer', () => { up('emoji', ''); emo.textContent = 'Choisir'; })), d));
   }
   const itemHead = (label, list, i, redraw) => () => el('div', { class: 'row' }, el('b', {}, `${label} ${i + 1}`), list().length > 1 && el('div', { class: 'tools' }, i > 0 && ib('up', `Monter ${label.toLowerCase()} ${i + 1}`, () => { edit(() => list().splice(i - 1, 0, list().splice(i, 1)[0])); redraw(); }), ib('bin', `Supprimer ${label.toLowerCase()} ${i + 1}`, () => { edit(() => list().splice(i, 1)); redraw(); })));
+
+  /* ---------- liste de boutiques ---------- */
+  function listEditor(b, get) {
+    const box = el('div', { class: 'f', style: 'gap:12px' }), rows = () => get().rows, blank = () => ({ st: 'ok', name: '', deal: '' });
+    const az = l => l.sort((a, z) => a.name.localeCompare(z.name, 'fr'));
+    // Les titres restent en place, chaque partie est triée séparément.
+    const sorted = l => { const g = [[]]; for (const r of l) r.st === 'head' ? g.push([r]) : g[g.length - 1].push(r); return g.flatMap(x => x[0] && x[0].st === 'head' ? [x[0], ...az(x.slice(1))] : az(x)); };
+    const draw = focus => {
+      const ta = el('textarea', { style: 'min-height:110px', placeholder: 'Amazon 30 %\nZara : 50 %\nIkea : en pause\nMode :' }); ta.value = C.listText(get());
+      const put = (i, k, v) => edit(() => { rows()[i][k] = v; }, 'l' + i + k), act = fn => { edit(() => fn(rows())); draw(); };
+      const insert = i => { edit(() => rows().splice(i, 0, blank())); draw(i); };
+      box.replaceChildren(
+        el('div', { class: 'shops' }, rows().map((r, i) => el('div', { class: 'shop' },
+          input(r.name, v => put(i, 'name', v), { class: 'in name', placeholder: r.st === 'head' ? 'Titre de la partie' : 'Boutique', 'aria-label': `Nom de la ligne ${i + 1}`, maxlength: 100 }),
+          r.st !== 'head' && input(r.deal, v => put(i, 'deal', v), { class: 'in deal', placeholder: r.st === 'pause' ? 'en pause' : 'Réduction', 'aria-label': `Réduction de la ligne ${i + 1}`, maxlength: 200, onkeydown: e => { if (e.key === 'Enter') insert(i + 1); } }),
+          el('select', { class: 'in', 'aria-label': `État de la ligne ${i + 1}`, onchange: e => { put(i, 'st', e.target.value); draw(); } }, [['ok', '🟢 Dispo'], ['new', '🆕 Nouveau'], ['pause', '🟠 En pause'], ['head', 'Titre']].map(([v, t]) => el('option', { value: v, selected: v === r.st }, t))),
+          el('div', { class: 'tools' }, ib('up', `Monter la ligne ${i + 1}`, () => act(l => l.splice(i - 1, 0, l.splice(i, 1)[0])), { disabled: !i }), ib('bin', `Supprimer la ligne ${i + 1}`, () => act(l => l.splice(i, 1))))))),
+        el('div', { class: 'row', style: 'justify-content:flex-start' }, btn('Ajouter une boutique', () => insert(rows().length)), rows().length > 1 && btn('Trier de A à Z', () => act(l => l.splice(0, l.length, ...sorted([...l]))))),
+        el('details', { open: !rows().length }, el('summary', {}, "Coller ma liste d'un coup"), el('div', { class: 'f' }, ta, el('p', { class: 'hint' }, 'Une boutique par ligne, avec sa réduction. Une ligne qui finit par deux points devient un titre.'), btn('Utiliser cette liste', () => { const l = C.parseList(ta.value); if (!l.length) return ta.focus(); edit(() => { get().rows = l; }); draw(); }))),
+        el('p', { class: 'cnt', 'data-count': b.id }));
+      if (focus != null) { const n = box.querySelectorAll('.shop .name')[focus]; if (n) n.focus(); }
+    };
+    draw(); return box;
+  }
 
   /* ---------- panneau de réglages ---------- */
   function renderInsp() {
@@ -435,6 +467,7 @@
     box.append(el('div', { class: 'ihead' }, el('button', { type: 'button', class: 'crumb', onclick: () => select(w.card ? w.card.id : null, true) }, w.card ? 'Régler la carte et sa couleur' : 'Réglages du message'), el('div', { class: 'row' }, el('h2', {}, label), el('div', { class: 'tools' },
       ib('up', 'Monter', () => step(b.id, -1), { disabled: !i && !w.card }), ib('down', 'Descendre', () => step(b.id, 1), { disabled: i === end && !w.card }), ib('copy', 'Dupliquer', () => duplicate(b.id)), ib('bin', 'Supprimer', () => remove(b.id))))));
     if (b.type === 'text') box.append(textEditor(b));
+    if (b.type === 'list') box.append(listEditor(b, get));
     if (b.type === 'section') {
       const side = el('div', { class: 'f' }), draw = () => side.replaceChildren(el('span', {}, 'À droite du texte'), seg('À droite du texte', [['image', 'Une image'], ['button', 'Un bouton']], get().side, v => { edit(() => { get().side = v; }); draw(); }), get().side === 'image' ? mediaEditor(() => get().image, v => { get().image = v; }, color) : buttonEditor(() => get().button));
       draw(); box.append(textEditor(b), side);
@@ -494,9 +527,68 @@
   dlg.addEventListener('mousedown', e => { if (e.target === dlg) { const r = dlg.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeDlg(); } });
 
   function newDlg() {
-    openDlg('Nouveau message', el('div', { class: 'tpls' }, Templates.map(t => { const m = t.build(); return el('button', { type: 'button', class: 'tpl', onclick: () => { closeDlg(); m.updated = Date.now(); S.msgs.unshift(m); S.cur = m.id; sel = null; save(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null); } }, el('div', { class: 'thumb', 'aria-hidden': 'true' }, el('div', { class: 'screen', 'data-theme': 'dark', html: staticHTML(m) })), el('b', {}, t.name), el('small', {}, t.why)); })), null, true);
-    dlg.querySelectorAll('.thumb').forEach(t => t.firstChild.style.transform = `scale(${t.clientWidth / 560})`);
+    openDlg('Nouveau message', [el('button', { type: 'button', class: 'drop big', onclick: setupDlg }, el('b', {}, "Préparer plusieurs salons d'un coup"), el('span', { class: 'hint' }, 'Tu réponds une fois, tous les messages se remplissent.')), el('div', { class: 'tpls' }, Templates.map(t => { const m = t.build(); C.fill(m, S.answers, guild()); return el('button', { type: 'button', class: 'tpl', onclick: () => { closeDlg(); m.updated = Date.now(); S.msgs.unshift(m); S.cur = m.id; sel = null; save(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null); } }, el('div', { class: 'thumb', 'aria-hidden': 'true' }, el('div', { class: 'screen', 'data-theme': 'dark', html: staticHTML(m) })), el('b', {}, t.name), el('small', {}, t.why)); }))], null, true);
+    scaleThumbs();
   }
+
+  /* ---------- cases à compléter : une réponse sert à tous les messages ---------- */
+  const isChan = h => /^salon /.test(h), cap = s => s[0].toUpperCase() + s.slice(1), plural = (n, one, many) => n > 1 ? many : one;
+  function holeField(h, answers, on) {
+    const set = v => { answers[h] = v; on(); };
+    if (h === C.SHOPS) { const t = el('textarea', { style: 'min-height:120px', placeholder: 'Amazon 30 %\nZara : 50 %\nIkea : en pause', oninput: e => set(e.target.value) }); t.value = answers[h] || ''; return field('Tes boutiques, une par ligne', t, 'Tu pourras changer chaque ligne ensuite.'); }
+    if (!isChan(h)) return field(cap(h), input(answers[h] || '', set, { maxlength: 300 }));
+    const note = el('p', { class: 'hint' }), look = v => { const c = C.parseChannel(v); note.textContent = !v.trim() ? 'Clic droit sur le salon dans Discord, puis Copier le lien.' : !c ? "Ce texte s'affichera mais ne sera pas cliquable. Colle plutôt le lien du salon." : c.guild || guild() ? 'Salon reconnu.' : 'Il manque le serveur : copie plutôt le lien du salon.'; };
+    const i = input(answers[h] || '', v => { look(v); set(v); }, { placeholder: 'https://discord.com/channels/...', inputmode: 'url' }), f = field(cap(h), i); look(i.value); f.append(note);
+    const known = S.book.filter(b => b.kind === 'channel').slice(0, 12);
+    if (known.length) f.append(el('div', { class: 'chips' }, known.map(b => btn('# ' + b.name, () => { i.value = `<#${b.id}>`; look(i.value); set(i.value); }))));
+    return f;
+  }
+  // Un salon donné par son lien entre dans le carnet : son nom s'affiche partout.
+  function meet(answers) {
+    for (const [h, v] of Object.entries(answers)) {
+      const c = C.parseChannel(v); if (!c) continue;
+      if (c.guild) S.prefs.guild = c.guild;
+      if (!S.book.some(b => b.id === c.id)) S.book.unshift({ kind: 'channel', id: c.id, name: h.replace(/^salon /, '').replace(/\s+/g, '-'), color: null });
+    }
+  }
+  const learn = answers => { meet(answers); for (const [h, v] of Object.entries(answers)) if (v.trim()) S.answers[h] = v.trim(); };
+  function fillDlg() {
+    const H = C.holes(msg()), ans = Object.fromEntries(H.map(h => [h, S.answers[h] || ''])), others = S.msgs.filter(m => m !== msg() && C.holes(m).some(h => H.includes(h)));
+    let all = true;
+    const run = () => {
+      const only = Object.fromEntries(Object.entries(ans).filter(([, v]) => v.trim())), before = JSON.stringify(S.msgs), cur = S.cur; if (!Object.keys(only).length) return closeDlg();
+      learn(only); edit(m => C.fill(m, only, guild())); if (all) others.forEach(m => { if (C.fill(m, only, guild())) m.updated = Date.now(); });
+      save(); closeDlg(); renderAll(); const left = C.holes(msg()).length;
+      toast(left ? `Il reste ${left} ${plural(left, 'case', 'cases')} à compléter.` : 'Message complet.', 'Annuler', () => { S.msgs = JSON.parse(before).map(C.cleanMessage).filter(Boolean); S.cur = cur; hist.clear(); sel = null; save(); renderAll(); });
+    };
+    openDlg('Compléter le message', [...H.map(h => holeField(h, ans, () => {})), others.length ? check(plural(others.length, `Remplir aussi « ${others[0].name} »`, `Remplir aussi les ${others.length} autres messages`), true, v => { all = v; }, 'Les mêmes questions y sont posées.') : null], [btn('Plus tard', closeDlg, 'ghost'), btn('Remplir', run, 'go')]);
+  }
+
+  /* Plusieurs salons d'un coup : on choisit, on répond une fois, les aperçus se remplissent en direct. */
+  const bare = m => JSON.stringify(m.blocks, (k, v) => k === 'id' ? undefined : v);
+  function setupDlg() {
+    const list = ['fonctionnement', 'boutiques', 'gratuite', 'regles', 'parrainage', 'bienvenue', 'annonce', 'faq'].map(k => Templates.find(t => t.key === k)), on = new Set(['fonctionnement', 'boutiques', 'gratuite']), ans = { ...S.answers };
+    let col = null, motif = null, t;
+    const chosen = () => list.filter(p => on.has(p.key));
+    const build = () => chosen().map(p => { const m = p.build(); C.fill(m, ans, guild()); for (const b of m.blocks) if (col && b.type === 'card') b.color = col; if (motif) for (const x of C.medias(m)) if (x.m.kind === 'banner') x.m.motif = motif; return m; });
+    const shots = el('div', { class: 'tpls shots' }), form = el('div', { class: 'f', style: 'gap:16px' });
+    const show = () => { meet(ans); shots.replaceChildren(...build().map(m => el('div', { class: 'tpl' }, el('div', { class: 'thumb', 'aria-hidden': 'true' }, el('div', { class: 'screen', 'data-theme': 'dark', html: staticHTML(m) })), el('b', {}, '# ' + m.channel)))); scaleThumbs(); go.disabled = !on.size; go.textContent = plural(on.size, 'Créer le message', `Créer les ${on.size} messages`); };
+    const later = () => { clearTimeout(t); t = setTimeout(show, 250); };
+    const ask = () => { const H = [...new Set(chosen().flatMap(p => C.holes(p.build())))]; form.replaceChildren(...[...H.filter(isChan), ...H.filter(h => !isChan(h))].map(h => holeField(h, ans, later))); };
+    const go = btn('', () => {
+      learn(ans); const made = build(), raw = new Map(chosen().map(p => [p.build().channel, bare(p.build())]));
+      // Les brouillons de départ jamais touchés sont remplacés, pas doublés.
+      S.msgs = S.msgs.filter(m => m.sent.length || raw.get(m.channel) !== bare(m)); S.msgs.unshift(...made); S.cur = made[0].id; sel = null; save(); closeDlg(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null);
+      toast(made.some(m => C.holes(m).length) ? `${made.length} ${plural(made.length, 'message créé', 'messages créés')}. Il reste des cases jaunes à compléter.` : `${made.length} ${plural(made.length, 'message prêt', 'messages prêts')} à publier.`);
+    }, 'go');
+    const sw = el('div', { class: 'sw', role: 'group', 'aria-label': 'Couleur commune' }), pickCol = c => { col = c; [...sw.children].forEach((x, i) => x.setAttribute('aria-pressed', String((SWATCHES[i] || null) === col))); };
+    sw.append(...SWATCHES.map((h, i) => el('button', { type: 'button', style: '--s:' + h, 'aria-label': NAMES[i], title: NAMES[i], onclick: () => { pickCol(h); show(); } })), el('button', { type: 'button', class: 'each', 'aria-label': 'Une couleur par salon', title: 'Une couleur par salon', onclick: () => { pickCol(null); show(); } })); pickCol(null);
+    const chip = p => { const b = btn(p.name, () => { on.has(p.key) ? on.delete(p.key) : on.add(p.key); b.setAttribute('aria-pressed', String(on.has(p.key))); ask(); show(); }, 'small pickchip', { 'aria-pressed': String(on.has(p.key)) }); return b; };
+    const style = el('select', { onchange: e => { motif = e.target.value || null; show(); } }, el('option', { value: '' }, 'Un fond différent par salon'), C.MOTIFS.filter(k => k !== 'photo').map(k => el('option', { value: k }, MOTIF[k])));
+    openDlg('Préparer mes salons', el('div', { class: 'setup' }, el('div', { class: 'f', style: 'gap:20px' }, el('div', { class: 'f' }, el('span', {}, 'Quels salons ?'), el('div', { class: 'chips' }, list.map(chip))), el('div', { class: 'f' }, el('span', {}, 'Couleur'), sw), field('Fond des bannières', style), form), shots), go, true);
+    ask(); show();
+  }
+  const scaleThumbs = () => dlg.querySelectorAll('.thumb').forEach(t => { t.firstChild.style.transform = `scale(${t.clientWidth / 560})`; });
 
   /* ---------- Discord ---------- */
   async function call(path, opt = {}, token) {
@@ -516,8 +608,8 @@
   const avatarOf = (id, a) => a ? `https://cdn.discordapp.com/avatars/${id}/${a}.png?size=80` : '';
   const hookPath = d => `/webhooks/${d.hook.id}/${d.hook.token}`;
   let sending = false, preparing = 0;
-  async function publish(d, rec) {
-    const m = msg(), t0 = Date.now(), { payload, files: list, paths } = C.toPayload(m), bot = d.kind === 'bot';
+  async function publish(d, rec, m = msg()) {
+    const t0 = Date.now(), { payload, files: list, paths } = C.toPayload(m), bot = d.kind === 'bot';
     const blobs = await Promise.all(list.map(f => f.media.kind === 'banner' ? new Promise(ok => drawBanner(f.media, f.color).toBlob(ok, 'image/png')) : files.get(f.media.ref).blob));
     if (!rec && !bot) Object.assign(payload, C.identity(m));
     if (rec) { payload.flags = 32768; if (!blobs.length) payload.attachments = []; if (rec.legacy) { payload.content = null; payload.embeds = []; } }
@@ -529,18 +621,18 @@
     try {
       const r = await call(bot ? `/channels/${chan}/messages${rec ? '/' + rec.id : ''}` : `${hookPath(d)}${rec ? '/messages/' + rec.id : ''}?${q}`, opt, bot ? botToken : '');
       if (rec) { rec.at = t0; delete rec.legacy; } else m.sent.unshift({ id: r.id, dest: d.id, channel: r.channel_id || chan, guild: d.guild || '', at: t0 });
-      S.prefs.dest = d.id; save(true); renderMsgs(); return { ok: true, rec: rec || m.sent[0] };
+      m.dest = d.id; save(true); renderMsgs(); return { ok: true, rec: rec || m.sent[0] };
     } catch (e) { const x = why(e, bot, paths); if (x.gone && rec) { m.sent = m.sent.filter(s => s !== rec); save(); renderMsgs(); } return { ...x, ok: false }; }
   }
   const status = t => { const s = $('#pubstat'); if (s) s.textContent = t; };
 
   function sendDlg(result) {
-    let d = dest();
-    const opt = checkOpt(); issues = C.validate(msg(), opt); const stops = issues.filter(i => i.level === 'stop');
-    const lst = el('div', { class: 'dests', role: 'radiogroup', 'aria-label': 'Destination' }, S.dests.map(x => el('div', { class: 'dest' + (x === d ? ' on' : '') }, el('label', {}, el('input', { type: 'radio', name: 'dest', checked: x === d, onchange: () => { S.prefs.dest = x.id; save(); renderAll(); sendDlg(); } }), el('span', {}, el('b', {}, x.label), el('small', {}, x.kind === 'bot' ? `Par ton bot ${x.name || ''}` : `Par le webhook ${x.name}`))), ib('bin', `Oublier ${x.label}`, () => { const i = S.dests.indexOf(x); S.dests.splice(i, 1); save(); renderAll(); sendDlg(); toast(`${x.label} retiré d'ici.`, 'Annuler', () => { S.dests.splice(i, 0, x); save(); renderAll(); sendDlg(); }); }))));
+    const d = ownDest(msg()), opt = checkOpt(); issues = C.validate(msg(), opt); const stops = issues.filter(i => i.level === 'stop');
+    const lst = el('div', { class: 'dests', role: 'radiogroup', 'aria-label': 'Destination' }, S.dests.map(x => el('div', { class: 'dest' + (x === d ? ' on' : '') }, el('label', {}, el('input', { type: 'radio', name: 'dest', checked: x === d, onchange: () => { msg().dest = x.id; save(); renderAll(); sendDlg(); } }), el('span', {}, el('b', {}, x.label), el('small', {}, x.kind === 'bot' ? `Par ton bot ${x.name || ''}` : `Par le webhook ${x.name}`))), ib('bin', `Oublier ${x.label}`, () => { const i = S.dests.indexOf(x); S.dests.splice(i, 1); save(); renderAll(); sendDlg(); toast(`${x.label} retiré d'ici.`, 'Annuler', () => { S.dests.splice(i, 0, x); save(); renderAll(); sendDlg(); }); }))));
     const rec = d && msg().sent.find(s => s.dest === d.id), body = [];
     if (result) body.push(el('div', { class: 'note ' + (result.ok ? 'good' : 'bad'), role: 'alert' }, el('b', {}, result.ok ? (result.edited ? 'Message mis à jour.' : 'Message publié.') : result.text), result.ok && result.rec.guild && el('a', { href: `https://discord.com/channels/${result.rec.guild}/${result.rec.channel}/${result.rec.id}`, target: '_blank', rel: 'noreferrer' }, 'Voir dans Discord'), !result.ok && result.id && btn('Montrer le bloc', () => { closeDlg(); select(result.id, true); })));
     if (S.dests.length) body.push(lst);
+    if (S.dests.length && !d) body.push(el('p', { class: 'hint' }, `Choisis le salon de « ${msg().name} ». Il sera retenu pour ce message.`));
     if (d) body.push(el('details', { open: !!d.thread }, el('summary', {}, 'Options de cette destination'), field('Nom de la destination', input(d.label, v => { d.label = v.trim() || 'Salon'; lst.querySelector('.on b').textContent = d.label; save(); renderStage(); }, { maxlength: 60 })), field('Identifiant du fil ou du post de forum', input(d.thread || '', v => { d.thread = /^\d{15,22}$/.test(v.trim()) ? v.trim() : ''; save(); }, { inputmode: 'numeric', placeholder: 'Facultatif' }))));
     body.push(el('details', { open: !S.dests.length }, el('summary', {}, S.dests.length ? 'Ajouter un autre salon' : 'Où publier ?'), addDest()));
     if (d) body.push(el('div', { class: 'f' }, el('span', {}, 'Contrôle'), issueList()));
@@ -556,23 +648,48 @@
     openDlg('Publier', body, d && [el('span', { id: 'pubstat', role: 'status', class: 'hint', style: 'margin-right:auto;align-self:center' }, stops.length ? stops.every(hole) ? 'Complète les cases jaunes pour publier.' : 'Corrige les points rouges pour publier.' : ''), rec && btn('Publier une copie', run(null), 'ghost', dis), btn(rec ? 'Mettre à jour le message' : `Publier dans ${d.label}`, run(rec || null), 'go', dis)]);
     dlg.querySelector('.db').scrollTop = 0;
   }
+  /* Tout publier : seulement les messages complets, qui ont un salon et qui ont changé. */
+  function allDlg() {
+    // Un même salon ne sert qu'une fois : le deuxième message qui le vise doit être choisi à la main.
+    const seen = new Set(), named = m => { const d = ownDest(m); if (!d || (m.dest !== d.id && !m.sent.some(s => s.dest === d.id) && (key(d.label) !== key(m.channel) || seen.has(d.id)))) return undefined; seen.add(d.id); return d; };
+    const L = S.msgs.map(m => {
+      const d = named(m), stop = C.validate(m, { bot: d && d.kind === 'bot', hasFile: r => files.has(r) }).filter(i => i.level === 'stop'), rec = d && m.sent.find(s => s.dest === d.id);
+      const why = !d ? 'Aucun salon choisi' : stop.length ? stop.every(hole) ? 'À compléter' : stop[0].text : rec && m.updated <= rec.at ? 'Déjà à jour' : d.kind === 'bot' && !botToken ? 'Reconnecte ton bot dans Publier' : '';
+      return { m, d, rec, why };
+    });
+    const ready = L.filter(x => !x.why), sum = () => { const n = ready.filter(x => !x.off).length; go.disabled = !n; go.textContent = n ? plural(n, 'Publier ce message', `Publier ces ${n} messages`) : 'Rien à publier'; };
+    const row = x => x.li = el('li', { class: x.why ? '' : 'ready' }, x.why ? null : el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: true, 'aria-label': `Publier ${x.m.name}`, onchange: e => { x.off = !e.target.checked; x.li.className = x.off ? '' : 'ready'; sum(); } })), el('b', {}, x.m.name), el('span', { class: 'hint' }, x.why || `${x.rec ? 'Mise à jour' : 'Nouveau message'} dans ${x.d.label}`), x.why && x.why !== 'Déjà à jour' ? btn('Ouvrir', () => { S.cur = x.m.id; sel = null; save(); renderAll(); x.why === 'À compléter' ? fillDlg() : sendDlg(); }) : null);
+    const run = async () => {
+      if (sending) return; sending = true; go.disabled = true; let ok = 0; const todo = ready.filter(x => !x.off); x_lock();
+      try {
+        for (const x of todo) {
+          const s = x.li.querySelector('span'); s.textContent = 'Envoi...'; let r;
+          try { r = await publish(x.d, x.rec || null, x.m); } catch { r = { text: "L'envoi a échoué avant de partir." }; }
+          if (r.ok) ok++; s.textContent = r.ok ? 'Publié' : r.text; x.li.className = r.ok ? 'done' : 'fail';
+        }
+      } finally { sending = false; }
+      status(`${ok} sur ${todo.length} ${plural(ok, 'publié', 'publiés')}.`);
+    };
+    const go = btn('', run, 'go'), x_lock = () => dlg.querySelectorAll('.all input').forEach(i => { i.disabled = true; }); sum();
+    openDlg('Tout publier', el('ul', { class: 'all' }, [...ready, ...L.filter(x => x.why)].map(row)), [el('span', { id: 'pubstat', role: 'status', class: 'hint', style: 'margin-right:auto;align-self:center' }), go]);
+  }
   function addDest() {
     let url = '', kind = 'hook'; const box = el('div', { class: 'f', style: 'gap:12px' }), stat = el('p', { class: 'hint', role: 'status' });
     const hook = () => {
       const go = async () => {
         const h = C.parseWebhook(url); if (!h) { stat.textContent = "Ce n'est pas une adresse de webhook. Elle ressemble à https://discord.com/api/webhooks/123.../abc..."; return; }
-        const known = S.dests.find(x => x.hook && x.hook.id === h.id); if (known) { S.prefs.dest = known.id; known.hook = h; save(); renderAll(); return sendDlg(); }
+        const known = S.dests.find(x => x.hook && x.hook.id === h.id); if (known) { msg().dest = known.id; known.hook = h; save(); renderAll(); return sendDlg(); }
         stat.textContent = 'Vérification...';
-        try { const w = await call(`/webhooks/${h.id}/${h.token}`); const x = { id: C.uid(), kind: 'hook', hook: h, name: w.name || 'Webhook', label: name.value.trim() || w.name || 'Salon', avatar: avatarOf(w.id, w.avatar), channel: w.channel_id, guild: w.guild_id || '', thread: '' }; S.dests.push(x); S.prefs.dest = x.id; save(); renderAll(); sendDlg(); }
+        try { const w = await call(`/webhooks/${h.id}/${h.token}`); const x = { id: C.uid(), kind: 'hook', hook: h, name: w.name || 'Webhook', label: name.value.trim() || w.name || 'Salon', avatar: avatarOf(w.id, w.avatar), channel: w.channel_id, guild: w.guild_id || '', thread: '' }; S.dests.push(x); msg().dest = x.id; save(); renderAll(); sendDlg(); }
         catch (e) { stat.textContent = why(e).text; }
       };
-      const name = input('', () => {}, { maxlength: 60, placeholder: 'Par exemple #règles' });
+      const name = input(msg().channel, () => {}, { maxlength: 60, placeholder: 'Par exemple #règles' });
       return [el('ol', { class: 'steps hint' }, el('li', {}, 'Dans Discord, ouvre Modifier le salon, puis Intégrations.'), el('li', {}, 'Crée un webhook, puis Copier l\'URL du webhook.'), el('li', {}, 'Colle-la ici.')), field('Adresse du webhook', el('input', { type: 'password', autocomplete: 'off', placeholder: 'https://discord.com/api/webhooks/...', oninput: e => url = e.target.value, onkeydown: e => e.key === 'Enter' && go() })), field('Nom pour t\'y retrouver', name), btn('Ajouter ce salon', go, 'go'), stat, el('p', { class: 'hint' }, "L'adresse reste dans ce navigateur. Toute personne qui l'a peut écrire dans le salon : ne la partage pas.")];
     };
     const bot = () => {
       const tok = el('input', { type: 'password', autocomplete: 'off', value: botToken }), out = el('div', { class: 'f', style: 'gap:12px' });
       const chooser = () => {
-        const g = el('select', {}, el('option', { value: '' }, 'Choisis un serveur'), botInfo.guilds.map(x => el('option', { value: x.id }, x.name))), c = el('select', { disabled: true }), addB = btn('Ajouter ce salon', () => { const ch = chans.find(x => x.id === c.value); if (!ch) return; let x = S.dests.find(y => y.kind === 'bot' && y.channel === ch.id); if (!x) { x = { id: C.uid(), kind: 'bot', channel: ch.id, guild: g.value, label: '#' + ch.name, name: botInfo.name, avatar: botInfo.avatar, thread: '' }; S.dests.push(x); } S.prefs.dest = x.id; save(); renderAll(); sendDlg(); }, 'go', { disabled: true }); let chans = [];
+        const g = el('select', {}, el('option', { value: '' }, 'Choisis un serveur'), botInfo.guilds.map(x => el('option', { value: x.id }, x.name))), c = el('select', { disabled: true }), addB = btn('Ajouter ce salon', () => { const ch = chans.find(x => x.id === c.value); if (!ch) return; let x = S.dests.find(y => y.kind === 'bot' && y.channel === ch.id); if (!x) { x = { id: C.uid(), kind: 'bot', channel: ch.id, guild: g.value, label: '#' + ch.name, name: botInfo.name, avatar: botInfo.avatar, thread: '' }; S.dests.push(x); } msg().dest = x.id; save(); renderAll(); sendDlg(); }, 'go', { disabled: true }); let chans = [];
         g.addEventListener('change', async () => {
           c.disabled = addB.disabled = true; if (!g.value) return; stat.textContent = 'Lecture des salons...';
           try {
@@ -602,13 +719,13 @@
   const b64 = u8 => btoa(Array.from(u8, c => String.fromCharCode(c)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const pipe = async (data, s) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(s)).arrayBuffer());
   async function shareLink() {
-    const m = JSON.parse(JSON.stringify(msg())); delete m.sent; delete m.id; const lost = [...C.refs(m)]; lost.forEach(x => { if (x.k === 'photo') x.m.photo = ''; else { x.m.kind = 'url'; x.m.url = ''; } });
+    const m = JSON.parse(JSON.stringify(msg())); delete m.sent; delete m.id; delete m.dest; const lost = [...C.refs(m)]; lost.forEach(x => { if (x.k === 'photo') x.m.photo = ''; else { x.m.kind = 'url'; x.m.url = ''; } });
     const url = location.href.split('#')[0] + '#m=' + b64(await pipe(JSON.stringify(m), new CompressionStream('deflate-raw')));
     copy(url, lost.length ? `Lien copié, sans ${lost.length > 1 ? 'les images' : "l'image"} de ton PC.` : 'Lien copié. Il ouvre une copie du message.');
   }
   async function readHash() {
     const h = /^#m=([\w-]+)$/.exec(location.hash); if (!h) return; history.replaceState(null, '', location.pathname + location.search);
-    try { const u = Uint8Array.from(atob(h[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); const m = C.cleanMessage(JSON.parse(new TextDecoder().decode(await pipe(u, new DecompressionStream('deflate-raw'))))); if (!m) throw 0; m.id = C.uid(); m.sent = []; S.msgs.unshift(m); S.cur = m.id; sel = null; save(); renderAll(); toast('Message reçu, ajouté à ta liste.'); } catch { toast('Ce lien de partage est incomplet.'); }
+    try { const u = Uint8Array.from(atob(h[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); const m = C.cleanMessage(JSON.parse(new TextDecoder().decode(await pipe(u, new DecompressionStream('deflate-raw'))))); if (!m) throw 0; m.id = C.uid(); m.sent = []; m.dest = ''; S.msgs.unshift(m); S.cur = m.id; sel = null; save(); renderAll(); toast('Message reçu, ajouté à ta liste.'); } catch { toast('Ce lien de partage est incomplet.'); }
   }
   async function backup() {
     const images = {}; for (const m of S.msgs) for (const x of C.refs(m)) if (files.has(x.ref) && !images[x.ref]) images[x.ref] = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(files.get(x.ref).blob); });
@@ -625,7 +742,7 @@
     const l = C.parseLink(url); if (!l) throw new Error('Copie le lien du message : clic droit sur le message, Copier le lien du message.');
     const bot = d.kind === 'bot'; if (bot && !botToken) throw new Error('Connecte d\'abord ton bot dans Publier.');
     const j = await call(bot ? `/channels/${l.channel}/messages/${l.id}` : `${hookPath(d)}/messages/${l.id}${l.channel !== d.channel ? '?thread_id=' + l.channel : ''}`, {}, bot ? botToken : '');
-    const r = C.fromJSON({ ...j, content: j.content || '' }), m = r.messages[0]; m.name = 'Message récupéré'; m.sent = [{ id: l.id, dest: d.id, channel: l.channel, guild: l.guild, at: Date.now(), ...(j.flags & 32768 ? {} : { legacy: true }) }];
+    const r = C.fromJSON({ ...j, content: j.content || '' }), m = r.messages[0]; m.name = 'Message récupéré'; m.dest = d.id; m.sent = [{ id: l.id, dest: d.id, channel: l.channel, guild: l.guild, at: Date.now(), ...(j.flags & 32768 ? {} : { legacy: true }) }];
     for (const x of C.medias(m)) if (/^https:\/\/(cdn|media)\.discordapp\.(com|net)\//.test(x.m.url)) try { const f = await storeFile(await (await fetch(x.m.url)).blob(), decodeURIComponent(new URL(x.m.url).pathname.split('/').pop())); Object.assign(x.m, { kind: 'file', ref: f.ref, name: f.name }); } catch { if (!r.notes.includes('Une image n\'a pas pu être reprise : ajoute-la de nouveau.')) r.notes.push('Une image n\'a pas pu être reprise : ajoute-la de nouveau.'); x.m.url = ''; }
     m.updated = 1; adopt(r);
   }
@@ -640,15 +757,15 @@
   /* ---------- branchements ---------- */
   $('#undo').innerHTML = svg('undo'); $('#redo').innerHTML = svg('redo');
   $('#undo').onclick = () => travel('u', 'r'); $('#redo').onclick = () => travel('r', 'u');
-  $('#share').onclick = shareLink; $('#code').onclick = codeDlg; $('#send').onclick = () => sendDlg(); $('#new').onclick = newDlg; $('#import').onclick = importDlg; $('#backup').onclick = backup;
+  $('#share').onclick = shareLink; $('#code').onclick = codeDlg; $('#send').onclick = () => sendDlg(); $('#new').onclick = newDlg; $('#import').onclick = importDlg; $('#backup').onclick = backup; $('#setup').onclick = setupDlg; $('#pubup').onclick = allDlg;
   $('#whobtn').onclick = () => select(null, true);
-  $('#meter').onclick = () => { const s = issues.find(i => i.level === 'stop' && !hole(i)); if (s) return goIssue(s); const all = [...$('#blocks').querySelectorAll('.d-hole')]; if (all.length) { const cur = all.findIndex(h => h.closest('.blk').dataset.id === sel), h = all[Math.max(0, cur)], b = h.closest('.blk'); return goHole(b.dataset.id, 0); } goIssue(issues.find(i => i.id)); };
+  $('#meter').onclick = () => { const s = issues.find(i => i.level === 'stop' && !hole(i)); if (s) return goIssue(s); if (C.holes(msg()).length) return fillDlg(); goIssue(issues.find(i => i.id)); };
   $('#msgname').addEventListener('input', e => edit(m => { m.name = e.target.value.trim() || 'Sans nom'; }, 'name')); $('#msgname').addEventListener('blur', e => e.target.value = msg().name); $('#msgname').addEventListener('keydown', e => e.key === 'Enter' && e.target.blur());
-  $('#pal').append(...[['card', 'Carte'], ['text', 'Texte'], ['banner', 'Bannière'], ['image', 'Image'], ['section', 'Texte et image'], ['sep', 'Séparateur'], ['buttons', 'Boutons de lien']].map(([k, t]) => el('button', { type: 'button', html: pic(k) + `<span>${t}</span>`, onclick: () => add(k) })));
+  $('#pal').append(...[['card', 'Carte'], ['text', 'Texte'], ['banner', 'Bannière'], ['image', 'Image'], ['list', 'Liste de boutiques'], ['section', 'Texte et image'], ['sep', 'Séparateur'], ['buttons', 'Boutons de lien']].map(([k, t]) => el('button', { type: 'button', html: pic(k) + `<span>${t}</span>`, onclick: () => add(k) })));
   const theme = seg('Thème de l\'aperçu', [['dark', 'Sombre'], ['ash', 'Cendre'], ['light', 'Clair']], null, v => { S.prefs.theme = v; save(); $('#screen').dataset.theme = v; }); const width = seg('Largeur de l\'aperçu', [['pc', 'Ordinateur'], ['tel', 'Téléphone']], null, v => { S.prefs.phone = v === 'tel'; save(); $('#screen').classList.toggle('phone', S.prefs.phone); });
   theme.classList.remove('full'); width.classList.remove('full'); theme.id = 'theme'; width.id = 'width'; $('#theme').replaceWith(theme); $('#width').replaceWith(width);
   $('#left').prepend(closer());
-  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { const t = b.dataset.tab; if (t === 'more') { setPanel(null); return openDlg('Plus', el('div', { class: 'menu' }, btn('Copier un lien de partage', () => { closeDlg(); shareLink(); }, ''), btn('Voir le code du bot', codeDlg, ''), btn('Importer un message', importDlg, ''), btn('Tout sauvegarder', () => { closeDlg(); backup(); }, ''))); } if (panel === t) return setPanel(null); if (t === 'insp') renderInsp(); setPanel(t); });
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { const t = b.dataset.tab; if (t === 'more') { setPanel(null); return openDlg('Plus', el('div', { class: 'menu' }, btn('Copier un lien de partage', () => { closeDlg(); shareLink(); }, ''), btn('Voir le code du bot', codeDlg, ''), btn('Importer un message', importDlg, ''), btn('Tout sauvegarder', () => { closeDlg(); backup(); }, ''), btn('Préparer mes salons', setupDlg, ''), btn('Tout publier', allDlg, ''))); } if (panel === t) return setPanel(null); if (t === 'insp') renderInsp(); setPanel(t); });
   narrow.addEventListener('change', () => setPanel(null));
   addEventListener('keydown', e => {
     if (dlg.open) return; const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
@@ -658,12 +775,12 @@
   const tick = () => { $('#now').textContent = "Aujourd'hui à " + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 
   S = load();
-  if (!S.msgs.length) { S.msgs = ['regles', 'fonctionnement', 'parrainage'].map(k => Templates.find(t => t.key === k).build()); S.cur = S.msgs[0].id; }
+  if (!S.msgs.length) { S.msgs = ['regles', 'fonctionnement', 'boutiques', 'gratuite', 'parrainage'].map(k => Templates.find(t => t.key === k).build()); S.cur = S.msgs[0].id; }
   if (!S.cur) S.cur = S.msgs[0].id;
   theme.children[['dark', 'ash', 'light'].indexOf(S.prefs.theme)].setAttribute('aria-pressed', 'true'); width.children[+S.prefs.phone].setAttribute('aria-pressed', 'true');
   renderAll(); setPanel(null); save();
   const again = () => { bcache.clear(); renderAll(); };
   Promise.all(['800 expanded 90px Archivo', '500 30px Archivo'].map(f => document.fonts.load(f, 'Règlé'))).then(again, () => {});
   addEventListener('hashchange', readHash);
-  loadFiles().then(() => { if (files.size) renderAll(); return readHash(); });
+  loadFiles().then(() => { if (files.size) renderAll(); if (location.hash === '#salons') { history.replaceState(null, '', location.pathname + location.search); setupDlg(); } return readHash(); });
 })();

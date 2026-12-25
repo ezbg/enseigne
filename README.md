@@ -22,7 +22,9 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 |---|---|
 | **Tu cliques sur le message** | Pas de formulaire à remplir en devinant le résultat. Le bloc cliqué s'ouvre, le reste se déplace à la souris. |
 | **Des bannières sans Photoshop** | Tape un titre, choisis un fond parmi 7 (motif, dégradé, uni ou ta photo), les couleurs, les lettres et la hauteur. Elle se dessine en direct et part avec le message. |
-| **Sept modèles prêts** | Règles, fonctionnement, parrainage, bienvenue, annonce, boutiques, FAQ. Ce que toi seul connais est encadré en jaune. |
+| **Plusieurs salons d'un coup** | Choisis tes salons, réponds une fois aux questions, et les messages sortent remplis dans le même style. |
+| **Une vraie liste de boutiques** | Colle ta liste, mets une boutique en pause ou en nouveauté en un clic, trie de A à Z, republie. |
+| **Huit modèles prêts** | Comment ça marche, boutiques, commande gratuite, règles, parrainage, bienvenue, annonce, FAQ. |
 | **Un contrôle avant l'envoi** | Lien oublié, texte trop long, salon pas cliquable, emoji qui ne passera pas : c'est dit avant, avec un clic pour y aller. |
 | **Modifier après publication** | Change tes règles un mois plus tard : le même message se met à jour, sans repost. |
 | **Webhook, bot ou code** | Publie depuis la page, ou copie le code exact en discord.js, discord.py ou JSON. |
@@ -34,6 +36,8 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 **Avec un webhook (conseillé).** Dans Discord : Modifier le salon, Intégrations, Webhooks, Nouveau webhook, Copier l'URL. Dans Enseigne : Publier, puis colle l'adresse.
 
 **Avec ton bot.** Dans Publier, choisis Ton bot et colle son jeton. Les salons, rôles et emojis du serveur arrivent dans les menus. Le bot doit pouvoir voir le salon, y écrire et y joindre des fichiers.
+
+**Tout publier.** Chaque message retient son salon. Un seul bouton envoie les nouveaux et met à jour ceux qui ont changé.
 
 ## Raccourcis
 
