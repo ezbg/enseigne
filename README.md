@@ -20,14 +20,18 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 
 | | |
 |---|---|
-| **Tu cliques sur le message** | Pas de formulaire à remplir en devinant le résultat. Le bloc cliqué s'ouvre, le reste se déplace à la souris. |
-| **Des bannières sans Photoshop** | Tape un titre, choisis un fond parmi 7 (motif, dégradé, uni ou ta photo), les couleurs, les lettres et la hauteur. Elle se dessine en direct et part avec le message. |
-| **Plusieurs salons d'un coup** | Choisis tes salons, réponds une fois aux questions, et les messages sortent remplis dans le même style. |
-| **Une vraie liste de boutiques** | Colle ta liste, mets une boutique en pause ou en nouveauté en un clic, trie de A à Z, republie. |
-| **Huit modèles prêts** | Comment ça marche, boutiques, commande gratuite, règles, parrainage, bienvenue, annonce, FAQ. |
-| **Un contrôle avant l'envoi** | Lien oublié, texte trop long, salon pas cliquable, emoji qui ne passera pas : c'est dit avant, avec un clic pour y aller. |
-| **Modifier après publication** | Change tes règles un mois plus tard : le même message se met à jour, sans repost. |
+| **Il reconnaît ton serveur** | Colle une invitation : le nom, le logo et les couleurs sont détectés, et 12 styles sont construits pour toi. Un clic et tous tes messages les prennent. |
+| **Coller et détecter** | Un règlement écrit en vrac, une liste de boutiques, un webhook, un ancien message : `Ctrl V` n'importe où, l'outil comprend et met en forme. |
+| **Un vrai studio de bannières** | 14 fonds, 11 polices, effets, logo, emojis, photo, cadre. Tu déplaces tout à la souris sur l'image. **Mélanger** propose 12 idées à la fois. |
+| **Une liste de boutiques vivante** | Environ 250 enseignes reconnues, rangées par catégorie. En texte, ou en mur d'images qui se redessine tout seul. |
+| **Plusieurs salons d'un coup** | Réponds une fois aux questions, les messages sortent remplis dans le même style. |
+| **Tu cliques sur le message** | L'aperçu est l'éditeur. Un contrôle signale lien oublié, texte trop long ou case vide avant l'envoi. |
+| **Modifier après publication** | Le même message se met à jour, sans repost. **Tout publier** envoie seulement ce qui a changé. |
 | **Webhook, bot ou code** | Publie depuis la page, ou copie le code exact en discord.js, discord.py ou JSON. |
+
+![Le studio de bannières](docs/studio.jpg)
+
+![Le style du serveur, détecté depuis son invitation](docs/style.jpg)
 
 ![Le même outil prend la couleur du message](docs/regles.jpg)
 
@@ -72,6 +76,7 @@ Télécharge le dépôt et ouvre `index.html`, ou fais un fork puis active **Set
 
 ```
 node tests/core.test.js
+node tests/detect.test.js
 ```
 
-Polices Archivo et Noto Sans sous licence OFL (textes dans `fonts/`). Emojis Twemoji sous CC BY 4.0.
+Polices libres, licences dans `fonts/`. Emojis Twemoji sous CC BY 4.0.

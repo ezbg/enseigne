@@ -1,7 +1,7 @@
 /* Modèles de départ. [[...]] marque ce que toi seul connais : l'outil le surligne et le rappelle avant l'envoi. */
 (function (root, f) { if (typeof module === 'object' && module.exports) module.exports = f(require('./core.js')); else root.Templates = f(root.Core); })(typeof self !== 'undefined' ? self : this, function (C) {
   const { card, text, section, gallery, sep, buttons, button, list, message } = C.make, B = C.banner;
-  const T = (key, name, channel, why, blocks) => ({ key, name, channel, why, build: () => Object.assign(message(name, blocks()), { channel }) });
+  const T = (key, name, channel, why, blocks) => ({ key, name, channel, why, build: () => Object.assign(message(name, blocks()), { channel, raw: true }) });
   return [
     T('regles', 'Règles', '📜・règles', 'Courtes, claires, avec la sanction', () => [
       card('#e5484d', [
@@ -34,7 +34,6 @@
         sep(),
         list(),
         sep(),
-        text("🟢 disponible  🆕 nouveau  🟠 en pause"),
         section("**Ta boutique n'est pas là ?**\nDemande, on te dit si c'est possible.", 'button', button('Demander', '[[salon tickets]]', '🎫')),
       ]),
     ]),

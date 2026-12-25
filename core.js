@@ -7,16 +7,18 @@
 
   const LIM = { text: 4000, comps: 40, gallery: 10, buttons: 5, label: 80, url: 512, alt: 1024, name: 80, file: 20 * 1024 * 1024 };
   const V2 = 32768, SILENT = 4096;
-  const MOTIFS = ['faisceau', 'relief', 'trame', 'echo', 'degrade', 'nu', 'photo'];
-  // bg, accent et ink à null : couleur automatique, tirée de la carte.
-  const LOOK = { bg: null, accent: null, ink: null, align: 'left', font: 'large', size: 'm', photo: '', dim: 45 };
+  const MOTIFS = ['faisceau', 'relief', 'trame', 'echo', 'degrade', 'nu', 'aurore', 'grille', 'orbites', 'vagues', 'blocs', 'eclats', 'pixels', 'photo'];
+  const FONTS = ['large', 'normal', 'serre', 'rond', 'affiche', 'enseigne', 'bulle', 'tech', 'feutre', 'pixel', 'chic'];
+  // Couleurs à null : automatiques, tirées de la carte. Les décalages sont en pixels sur une image de 1200 de large.
+  const LOOK = { bg: null, bg2: null, accent: null, ink: null, align: 'left', font: 'large', size: 'm', photo: '', dim: 45, seed: 0, zoom: 100, force: 100, tsize: 100, tx: 0, ty: 0, upper: false, fx: 'aucun', frame: 'aucun', round: 0, logo: '', lpos: 'gauche', lshape: 'rond', lring: false, ls: 150, lx: 0, ly: 0 };
+  const seedOf = t => { let a = 7; for (const c of t) a = (a * 31 + c.charCodeAt(0)) % 9973; return a; };
   let n = 0;
   const uid = () => Date.now().toString(36) + (n++).toString(36) + Math.random().toString(36).slice(2, 6);
 
   /* ---------- modèle ---------- */
   const str = (v, max = 20000) => (typeof v === 'string' ? v : v == null || typeof v === 'object' ? '' : String(v)).slice(0, max);
   const hex = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : null;
-  const banner = (title, sub = '', motif = 'faisceau') => ({ kind: 'banner', title, sub, motif, ...LOOK, alt: '', spoiler: false });
+  const banner = (title, sub = '', motif = 'faisceau') => ({ kind: 'banner', title, sub, motif, ...LOOK, seed: seedOf(title), stickers: [], alt: '', spoiler: false });
   const link = (url = '') => ({ kind: 'url', url, alt: '', spoiler: false });
 
   const make = {
@@ -27,14 +29,16 @@
     sep: (line = true, big = false) => ({ id: uid(), type: 'sep', line, big }),
     buttons: items => ({ id: uid(), type: 'buttons', items: items || [make.button()] }),
     button: (label = '', url = '', emoji = '') => ({ label, url, emoji }),
-    list: rows => ({ id: uid(), type: 'list', rows: rows || [] }),
+    list: rows => ({ id: uid(), type: 'list', rows: rows || [], view: 'texte', style: 'pastilles', look: {} }),
     message: (name, blocks) => ({ id: uid(), name: name || 'Nouveau message', channel: '', dest: '', who: { name: '', avatar: '' }, silent: false, ping: false, sent: [], updated: Date.now(), blocks: blocks || [make.card('#5865f2')] }),
   };
 
+  const num = (v, a, b, d) => typeof v === 'number' && isFinite(v) ? Math.min(b, Math.max(a, Math.round(v))) : d, one = (v, l, d) => l.includes(v) ? v : d;
+  const cleanLook = m => ({ bg: hex(m.bg), bg2: hex(m.bg2), accent: hex(m.accent), ink: hex(m.ink), align: one(m.align, ['left', 'center'], 'left'), font: one(m.font, FONTS, 'large'), size: one(m.size, ['s', 'm', 'l'], 'm'), dim: num(m.dim, 0, 90, 45), seed: num(m.seed, 0, 99999, 0), zoom: num(m.zoom, 40, 250, 100), force: num(m.force, 0, 100, 100), tsize: num(m.tsize, 40, 180, 100), tx: num(m.tx, -900, 900, 0), ty: num(m.ty, -400, 400, 0), upper: !!m.upper, fx: one(m.fx, ['aucun', 'ombre', 'neon', 'contour', 'bloc', 'fondu'], 'aucun'), frame: one(m.frame, ['aucun', 'filet', 'coins', 'barre', 'socle'], 'aucun'), round: num(m.round, 0, 120, 0), logo: str(m.logo, 60), lpos: one(m.lpos, ['gauche', 'droite', 'haut'], 'gauche'), lshape: one(m.lshape, ['rond', 'carre', 'libre'], 'rond'), lring: !!m.lring, ls: num(m.ls, 50, 420, 150), lx: num(m.lx, -1100, 1100, 0), ly: num(m.ly, -400, 400, 0) });
   const cleanMedia = m => {
     m = m && typeof m === 'object' ? m : {};
     const base = { alt: str(m.alt, LIM.alt), spoiler: !!m.spoiler };
-    if (m.kind === 'banner') return { kind: 'banner', title: str(m.title, 80), sub: str(m.sub, 120), motif: MOTIFS.includes(m.motif) ? m.motif : 'faisceau', bg: hex(m.bg), accent: hex(m.accent), ink: hex(m.ink), align: m.align === 'center' ? 'center' : 'left', font: ['large', 'normal', 'serre'].includes(m.font) ? m.font : 'large', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', photo: str(m.photo, 60), dim: m.dim >= 0 && m.dim <= 90 ? Math.round(m.dim) : LOOK.dim, ...base };
+    if (m.kind === 'banner') return { kind: 'banner', title: str(m.title, 80), sub: str(m.sub, 120), motif: MOTIFS.includes(m.motif) ? m.motif : 'faisceau', ...cleanLook(m), photo: str(m.photo, 60), stickers: arr(m.stickers).slice(0, 12).map(x => ({ e: str(x && x.e, 16), ref: str(x && x.ref, 60), x: num(x && x.x, -200, 1400, 600), y: num(x && x.y, -200, 720, 180), s: num(x && x.s, 20, 700, 120), r: num(x && x.r, -180, 180, 0) })).filter(x => x.e || x.ref), ...base };
     if (m.kind === 'file') return { kind: 'file', ref: str(m.ref, 60), name: str(m.name, 120) || 'image.png', ...base };
     return { kind: 'url', url: str(m.url, 4000), ...base };
   };
@@ -48,7 +52,7 @@
       case 'text': return { id, type: 'text', md: str(b.md) };
       case 'section': return { id, type: 'section', md: str(b.md), side: b.side === 'button' ? 'button' : 'image', image: cleanMedia(b.image), button: cleanButton(b.button) };
       case 'gallery': return { id, type: 'gallery', items: arr(b.items).slice(0, LIM.gallery).map(cleanMedia) };
-      case 'list': return { id, type: 'list', rows: arr(b.rows).slice(0, 200).map(r => ({ st: STATES.includes(r && r.st) ? r.st : 'ok', name: str(r && r.name, 100), deal: str(r && r.deal, 200) })) };
+      case 'list': return { id, type: 'list', rows: arr(b.rows).slice(0, 200).map(r => ({ st: STATES.includes(r && r.st) ? r.st : 'ok', name: str(r && r.name, 100), deal: str(r && r.deal, 200), icon: str(r && r.icon, 16) })), view: one(b.view, ['texte', 'image'], 'texte'), style: one(b.style, ['pastilles', 'emojis', 'simple'], 'pastilles'), look: b.look && typeof b.look === 'object' ? { bg: hex(b.look.bg), accent: hex(b.look.accent), ink: hex(b.look.ink), font: one(b.look.font, FONTS, 'normal') } : {} };
       case 'sep': return { id, type: 'sep', line: b.line !== false, big: !!b.big };
       case 'buttons': return { id, type: 'buttons', items: arr(b.items).slice(0, LIM.buttons).map(cleanButton) };
     }
@@ -62,7 +66,7 @@
       id: str(m.id, 40) || uid(), name: str(m.name, 80) || 'Sans nom', channel: str(m.channel, 100), dest: str(m.dest, 60),
       who: { name: str(who.name, 120), avatar: str(who.avatar, 2000) }, silent: !!m.silent, ping: !!m.ping,
       sent: arr(m.sent).filter(s => s && /^\d{15,22}$/.test(s.id) && s.dest).map(s => ({ id: s.id, dest: str(s.dest, 60), channel: str(s.channel, 24), guild: str(s.guild, 24), at: +s.at || 0, ...(s.legacy ? { legacy: true } : {}) })),
-      updated: +m.updated || Date.now(), blocks: m.blocks.map(b => cleanBlock(b)).filter(Boolean),
+      updated: +m.updated || Date.now(), ...(m.raw ? { raw: true } : {}), blocks: m.blocks.map(b => cleanBlock(b)).filter(Boolean),
     };
   }
 
@@ -71,8 +75,9 @@
   const listMd = b => b.rows.length ? b.rows.map(r => {
     const n = r.name.trim(), d = r.deal.trim();
     if (r.st === 'head') return `### ${n}`;
-    if (r.st === 'pause') return `🟠 ${n}・${d || 'en pause'}`;
-    return `${r.st === 'new' ? '🆕' : '🟢'} **${n}**${d ? '・' + d : ''}`;
+    if (r.st === 'pause') return `${b.style === 'simple' ? '- ' : ''}🟠 ${n}・${d || 'en pause'}`;
+    const mark = r.st === 'new' ? '🆕' : b.style === 'emojis' ? r.icon || '🛍️' : b.style === 'simple' ? '-' : '🟢';
+    return `${mark} **${n}**${d ? '・' + d : ''}`;
   }).join('\n') : `[[${SHOPS}]]`;
   // Une ligne par boutique, écrite comme on veut : « Amazon 30 % », « Zara : 50% », « Mode : » pour un titre.
   function parseList(text) {
@@ -80,9 +85,9 @@
       let st = 'ok'; const m = /^(🟢|🆕|🟠|🔴|#{1,3}\s)\s*/u.exec(l); if (m) { l = l.slice(m[0].length); st = m[1] === '🟢' ? 'ok' : m[1] === '🆕' ? 'new' : m[1][0] === '#' ? 'head' : 'pause'; }
       l = l.replace(/\*\*|~~/g, '').trim();
       if (st === 'head' || /^[^:]+:$/.test(l)) return { st: 'head', name: l.replace(/\s*:$/, ''), deal: '' };
-      const cut = /^(.+?)(?:\s*[:|;\t・=]\s*|\s+[-–—]\s+)(.+)$/.exec(l) || /^(.+?)\s+([-−]?\s?\d+(?:[.,]\d+)?\s*(?:%|€|euros?).*)$/i.exec(l);
+      const cut = /^(.+?)(?:\s*[:|;\t・=]\s*|\s+[-–—]\s+)(.+)$/.exec(l) || /^(.+?)\s+([-−]?\s?\d+(?:[.,]\d+)?\s*(?:%|€|euros?).*)$/i.exec(l) || /^(.+?)\s+\(?((?:en pause|bient[ôo]t|indisponible|en rupture|ferm[ée]e?).*?)\)?$/i.exec(l);
       const name = (cut ? cut[1] : l).trim(), deal = cut ? cut[2].trim() : '';
-      if (st === 'ok' && /pause|indispo|rupture|bient[ôo]t/i.test(deal)) st = 'pause';
+      if (st === 'ok' && /pause|indispo|rupture|ferm[ée]|bient[ôo]t/i.test(deal)) st = 'pause';
       return { st, name, deal };
     });
   }
@@ -127,7 +132,12 @@
   }
 
   // Chaque image gardée dans le navigateur : fichier envoyé tel quel, ou photo de fond d'une bannière.
-  function* refs(msg) { for (const { m } of medias(msg)) { const k = m.kind === 'file' ? 'ref' : m.kind === 'banner' && m.photo ? 'photo' : ''; if (k) yield { m, k, ref: m[k] }; } }
+  function* refs(msg) {
+    for (const { m } of medias(msg)) {
+      if (m.kind === 'file') yield { m, k: 'ref', ref: m.ref };
+      if (m.kind === 'banner') { for (const k of ['photo', 'logo']) if (m[k]) yield { m, k, ref: m[k], img: true }; for (const s of m.stickers || []) if (s.ref) yield { m: s, k: 'ref', ref: s.ref, img: true }; }
+    }
+  }
 
   /* ---------- vers Discord ---------- */
   function parseEmoji(e) {
@@ -156,7 +166,9 @@
     };
     const conv = (b, color) => {
       switch (b.type) {
-        case 'text': case 'list': return { type: 10, content: mdOf(b) };
+        case 'list': if (b.view === 'image' && b.rows.some(r => r.st !== 'head')) { let name = 'boutiques.png'; for (let i = 2; used.has(name); i++) name = `boutiques-${i}.png`; used.add(name); files.push({ name, media: { kind: 'wall', rows: b.rows, font: 'normal', ...b.look }, color }); return { type: 12, items: [{ media: { url: 'attachment://' + name }, description: listText(b).replace(/\n/g, ', ').slice(0, LIM.alt) }] }; }
+        // sinon la liste part en texte
+        case 'text': return { type: 10, content: mdOf(b) };
         case 'section': return { type: 9, components: [{ type: 10, content: b.md }], accessory: b.side === 'button' ? button(b.button) : { type: 11, media: { url: media(b.image, color) }, ...extras(b.image) } };
         case 'gallery': return { type: 12, items: b.items.map(m => ({ media: { url: media(m, color) }, ...extras(m) })) };
         case 'sep': return { type: 14, divider: b.line, spacing: b.big ? 2 : 1 };
@@ -180,7 +192,7 @@
     let text = 0, comps = 0;
     for (const { b } of walk(msg)) {
       comps++;
-      if (b.type === 'text' || b.type === 'list') text += mdOf(b).length;
+      if (b.type === 'text' || b.type === 'list' && b.view !== 'image') text += mdOf(b).length;
       if (b.type === 'section') { text += b.md.length; comps += 2; }
       if (b.type === 'buttons') comps += b.items.length;
     }
@@ -478,5 +490,5 @@
     return { text: `Discord a répondu : ${(body && body.message) || 'erreur ' + status}` };
   }
 
-  return { LIM, MOTIFS, make, banner, link, uid, cleanMessage, SHOPS, mdOf, parseList, listText, holes, fill, parseChannel, walk, find, medias, refs, toPayload, identity, count, split, validate, markdown, esc, emojiImg, customImg, parseEmoji, fromJSON, toJS, toPy, parseWebhook, parseLink, explain, okUrl, when, hex, HOLE, SHORT };
+  return { LIM, MOTIFS, FONTS, LOOK, make, banner, link, uid, cleanMessage, SHOPS, mdOf, parseList, listText, holes, fill, parseChannel, walk, find, medias, refs, toPayload, identity, count, split, validate, markdown, esc, emojiImg, customImg, parseEmoji, fromJSON, toJS, toPy, parseWebhook, parseLink, explain, okUrl, when, hex, HOLE, SHORT };
 });

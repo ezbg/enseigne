@@ -33,13 +33,13 @@
   const SWATCHES = ['#5865f2', '#3e9bff', '#12a594', '#30a46c', '#a3c93a', '#f5a524', '#f76b15', '#e5484d', '#d6409f', '#8e4ec6', '#dfe0e2'];
   const NAMES = ['Bleu Discord', 'Azur', 'Turquoise', 'Vert', 'Citron', 'Ambre', 'Orange', 'Rouge', 'Rose', 'Violet', 'Blanc'];
   const KIND = { card: 'Carte', text: 'Texte', section: 'Texte avec image ou bouton', gallery: 'Image', list: 'Liste de boutiques', sep: 'Séparateur', buttons: 'Boutons' };
-  const MOTIF = { faisceau: 'Faisceau', relief: 'Relief', trame: 'Trame', echo: 'Écho', degrade: 'Dégradé', nu: 'Uni', photo: 'Ta photo' };
+  const MOTIF = { faisceau: 'Faisceau', relief: 'Relief', trame: 'Trame', echo: 'Écho', degrade: 'Dégradé', nu: 'Uni', aurore: 'Aurore', grille: 'Horizon', orbites: 'Orbites', vagues: 'Vagues', blocs: 'Blocs', eclats: 'Éclats', pixels: 'Pixels', photo: 'Ta photo' };
 
   /* ---------- état et sauvegarde ---------- */
   let S, sel = null, storageOk = true, botToken = '', botInfo = null, lastJSON = '';
   const hist = new Map(); let lastTag = '', lastAt = 0;
   const files = new Map(); // ref -> { blob, url }
-  const fresh = () => ({ msgs: [], cur: '', dests: [], book: [], emojis: [], answers: {}, prefs: { theme: 'dark', phone: false } });
+  const fresh = () => ({ msgs: [], cur: '', dests: [], book: [], emojis: [], answers: {}, brand: { name: '', logo: '', avatar: '', members: 0, colors: [], look: -1, onBanner: true, sign: true }, prefs: { theme: 'dark', phone: false } });
   function clean(j) {
     const s = fresh(), A = v => Array.isArray(v) ? v : [], id = v => /^\d{15,22}$/.test(v);
     if (!j || typeof j !== 'object') return s;
@@ -49,6 +49,7 @@
     s.book = A(j.book).filter(b => b && id(b.id) && ['role', 'channel', 'user'].includes(b.kind)).map(b => ({ id: b.id, kind: b.kind, name: String(b.name || '?').slice(0, 100), color: C.hex(b.color) }));
     s.emojis = A(j.emojis).filter(e => e && id(e.id) && /^\w{2,32}$/.test(e.name)).map(e => ({ id: e.id, name: e.name, animated: !!e.animated }));
     if (j.answers && typeof j.answers === 'object') for (const [k, v] of Object.entries(j.answers).slice(0, 200)) if (typeof v === 'string') s.answers[k] = v.slice(0, 4000);
+    if (j.brand && typeof j.brand === 'object') { const b = j.brand; s.brand = { name: String(b.name || '').slice(0, 100), logo: String(b.logo || '').slice(0, 60), avatar: C.okUrl(String(b.avatar || '')) ? b.avatar : '', members: +b.members || 0, colors: A(b.colors).map(C.hex).filter(Boolean).slice(0, 4), look: Number.isInteger(b.look) && b.look < 12 ? b.look : -1, onBanner: b.onBanner !== false, sign: b.sign !== false }; }
     if (j.prefs && ['dark', 'ash', 'light'].includes(j.prefs.theme)) s.prefs = { theme: j.prefs.theme, phone: !!j.prefs.phone, guild: /^\d{15,22}$/.test(j.prefs.guild) ? j.prefs.guild : '', lang: ['js', 'py', 'json'].includes(j.prefs.lang) ? j.prefs.lang : 'js' };
     return s;
   }
@@ -66,18 +67,22 @@
   const idb = async (mode, fn) => { const d = await db(); try { return await new Promise((ok, no) => { const t = d.transaction('img', mode), q = fn(t.objectStore('img')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } };
   async function loadFiles() {
     try {
-      const refs = new Set(S.msgs.flatMap(m => [...C.refs(m)].map(x => x.ref)));
+      const refs = new Set([S.brand.logo, ...S.msgs.flatMap(m => [...C.refs(m)].map(x => x.ref))]);
       for (const k of await idb('readonly', s => s.getAllKeys())) {
         if (!refs.has(k)) { if (!files.has(k)) await idb('readwrite', s => s.delete(k)); continue; }
         if (files.has(k)) continue;
         const blob = await idb('readonly', s => s.get(k)); if (blob) files.set(k, { blob, url: URL.createObjectURL(blob) });
       }
-      for (const m of S.msgs) for (const x of C.refs(m)) if (x.k === 'photo') await decode(x.ref);
+      for (const r of new Set([S.brand.logo, ...S.msgs.flatMap(m => [...C.refs(m)].filter(x => x.img).map(x => x.ref))])) if (r) await decode(r).catch(() => {});
     } catch { /* sans base locale, les images restent valables jusqu'à la fermeture */ }
   }
   // Une photo de fond doit être décodée d'avance : le dessin de la bannière est immédiat.
   async function decode(ref) { const f = files.get(ref); if (f && !f.img) f.img = await createImageBitmap(f.blob); }
-  const drawBanner = (m, color, bare) => Banner.draw(m, color, bare, m.photo && (files.get(m.photo) || {}).img);
+  const image = ref => (files.get(ref) || {}).img;
+  const drawMedia = (m, color, bare) => m.kind === 'wall' ? Banner.wall(m, color) : Banner.draw(m, color, bare, image);
+  // Les polices de titre se chargent à la demande, puis les images se redessinent.
+  const asked = new Map(); let onFont = null;
+  const need = f => { if (!asked.has(f)) asked.set(f, document.fonts.load(Banner.css(f, 60), 'Aéç').then(() => { clearTimeout(need.t); need.t = setTimeout(() => { bcache.clear(); renderStage(); if (onFont) onFont(); if (kit.onFont) kit.onFont(); }, 30); }, () => {})); return asked.get(f); };
   async function storeFile(blob, name) {
     if (!/^image\/(png|jpeg|gif|webp)$/.test(blob.type)) throw new Error(`« ${name} » n'est pas une image PNG, JPG, GIF ou WebP.`);
     if (blob.size > C.LIM.file) throw new Error(`« ${name} » pèse ${(blob.size / 1048576).toFixed(1)} Mo. Discord s'arrête à 20 Mo.`);
@@ -91,11 +96,12 @@
   const stack = () => { const k = msg().id; if (!hist.has(k)) hist.set(k, { u: [], r: [] }); return hist.get(k); };
   function edit(fn, tag = '') {
     const h = stack(), now = Date.now(), before = snap();
-    fn(msg());
+    fn(msg()); delete msg().raw;
     if (!(tag && tag === lastTag && now - lastAt < 1200)) { h.u.push(before); if (h.u.length > 200) h.u.shift(); }
     h.r = []; lastTag = tag; lastAt = now; msg().updated = now;
-    save(); renderStage();
+    save(); if (!quiet) renderStage();
   }
+  let quiet = false;
   function travel(from, to) {
     const h = stack(); if (!h[from].length) return;
     h[to].push(snap()); const { m, sel: s } = JSON.parse(h[from].pop());
@@ -105,8 +111,8 @@
   /* ---------- aperçu ---------- */
   const bcache = new Map();
   function bannerURL(m, color) {
-    const k = JSON.stringify([{ ...m, alt: 0, spoiler: 0 }, color, !!(files.get(m.photo) || {}).img]);
-    if (!bcache.has(k)) { if (bcache.size > 60) bcache.delete(bcache.keys().next().value); bcache.set(k, drawBanner(m, color).toDataURL('image/jpeg', .9)); }
+    need(m.font || 'normal'); const k = JSON.stringify([{ ...m, alt: 0, spoiler: 0 }, color, m.kind === 'banner' && [m.photo, m.logo, ...m.stickers.map(s => s.ref)].map(r => !!r && !!image(r))]);
+    if (!bcache.has(k)) { if (bcache.size > 60) bcache.delete(bcache.keys().next().value); bcache.set(k, drawMedia(m, color).toDataURL('image/webp', .92)); }
     return bcache.get(k);
   }
   const ctx = () => ({ book: S.book });
@@ -121,7 +127,9 @@
   const md = s => `<div class="d-md">${s.trim() ? C.markdown(s, ctx()) : '<span class="d-small">Texte vide</span>'}</div>`;
   function leafHTML(b, color) {
     switch (b.type) {
-      case 'text': case 'list': return md(C.mdOf(b));
+      case 'list': if (b.view === 'image' && b.rows.some(r => r.st !== 'head')) return `<div class="d-gal n1"><div class="d-img"><img src="${bannerURL({ kind: 'wall', rows: b.rows, font: 'normal', ...b.look }, color)}" width="1200" height="500" alt="${C.esc(C.listText(b).replace(/\n/g, ', '))}" draggable="false"></div></div>`;
+      // sinon la liste s'affiche en texte
+      case 'text': return md(C.mdOf(b));
       case 'section': return `<div class="d-sec ${b.side === 'button' ? 'btn' : ''}">${md(b.md)}${b.side === 'button' ? btnHTML(b.button) : `<div class="d-thumb ${b.image.spoiler ? 'spoil' : ''}">${mediaHTML(b.image, color)}</div>`}</div>`;
       case 'gallery': return b.items.length ? `<div class="d-gal n${b.items.length}">${b.items.map(m => `<div class="d-img ${m.spoiler ? 'spoil' : ''}">${mediaHTML(m, color)}</div>`).join('')}</div>` : ph('Image à choisir');
       case 'sep': return `<hr class="d-sep ${b.line ? '' : 'no'} ${b.big ? 'big' : ''}">`;
@@ -300,7 +308,9 @@
   const stage = $('.stage');
   for (const t of ['dragover', 'drop']) addEventListener(t, e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
   stage.addEventListener('drop', e => { if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
-  addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])].filter(f => f.type.startsWith('image/')); if (f.length && !$('#dlg').open && !e.clipboardData.getData('text/plain')) { e.preventDefault(); addFiles(f); } });
+  addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])].filter(f => f.type.startsWith('image/')); if (f.length && !$('#dlg').open && !e.clipboardData.getData('text/plain')) { e.preventDefault(); addFiles(f); return; }
+    // Un texte collé hors d'un champ est analysé tout seul.
+    const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t && t.trim() && !$('#dlg').open && !(e.target.closest && e.target.closest('input,textarea,select'))) { e.preventDefault(); pasteDlg(t); } });
   async function addFiles(list) { const items = []; for (const f of list.slice(0, C.LIM.gallery)) try { items.push(await storeFile(f, f.name)); } catch (x) { toast(x.message); } if (!items.length) return; const b = C.make.gallery(items); NEW._ = () => b; add('_'); delete NEW._; }
   let filePick = null;
   $('#file').addEventListener('change', async e => { const list = [...e.target.files]; e.target.value = ''; if (filePick) for (const f of list) try { filePick(await storeFile(f, f.name)); if (!filePick.many) break; } catch (x) { toast(x.message); } });
@@ -391,31 +401,9 @@
       const up = (k, v, tag) => edit(() => { get()[k] = v; }, tag);
       kids.push(seg('Source de l\'image', [['banner', 'Bannière'], ['file', 'Fichier'], ['url', 'Lien']], m.kind, k => { if (k === m.kind) return; const base = { alt: m.alt, spoiler: m.spoiler }; if (k === 'file') { pickFile(f => { edit(() => set({ ...f, ...base })); draw(); }); draw(); return; } edit(() => set(k === 'banner' ? { ...C.banner(msg().name.slice(0, 40)), ...base } : { ...C.link(), ...base })); draw(); }));
       if (m.kind === 'banner') {
-        const mot = el('div', { class: 'motifs', role: 'group', 'aria-label': 'Fond de la bannière' }), i = C.MOTIFS;
-        const photo = () => pickFile(async f => { try { await decode(f.ref); } catch { return toast('Cette image est illisible.'); } edit(() => Object.assign(get(), { motif: 'photo', photo: f.ref })); draw(); });
-        const prev = () => mot.replaceChildren(...i.map(k => {
-          const b = el('button', { type: 'button', 'aria-label': MOTIF[k], title: MOTIF[k], 'aria-pressed': String(get().motif === k), onclick: () => { if (k === 'photo' && !get().photo) return photo(); up('motif', k); draw(); box.querySelectorAll('.motifs button')[i.indexOf(k)].focus(); } });
-          if (k === 'photo' && !get().photo) { b.className = 'add'; b.innerHTML = pic('image') + 'Photo'; return b; }
-          const c = drawBanner({ ...get(), motif: k, size: 'm', align: 'left' }, color(), true), s = document.createElement('canvas'); s.width = 150; s.height = 94; s.getContext('2d').drawImage(c, k === 'photo' || k === 'degrade' ? 312 : 625, 0, 575, 360, 0, 0, 150, 94); b.append(s); return b;
-        }));
-        let t; const later = () => { clearTimeout(t); t = setTimeout(prev, 300); };
-        // Chaque couleur est automatique tant qu'on n'y touche pas.
-        const syncs = [], tint = (key, label) => {
-          const back = btn('Auto', () => { up(key, null); recolor(); prev(); }), pick = el('input', { type: 'color', 'aria-label': label, oninput: e => { up(key, e.target.value, 'b' + key); recolor(); later(); } });
-          syncs.push(tones => { const v = get()[key]; if (document.activeElement !== pick || !v) pick.value = v || tones[key]; back.disabled = !v; back.textContent = v ? 'Remettre auto' : 'Auto'; });
-          return el('div', { class: 'tint' }, el('label', {}, pick, el('span', {}, label)), back);
-        };
-        const recolor = () => { const t = Banner.tones(get(), color(), (files.get(get().photo) || {}).img); syncs.forEach(f => f(t)); }, shows = { bg: m.motif !== 'photo', accent: !['photo', 'nu'].includes(m.motif) };
-        prev();
-        kids.push(field('Titre', input(m.title, v => { up('title', v, 'bt'); later(); }, { maxlength: 80 })), field('Sous-titre', input(m.sub, v => { up('sub', v, 'bs'); later(); }, { maxlength: 120, placeholder: 'Facultatif' })),
-          el('div', { class: 'f' }, el('span', {}, 'Fond'), mot, m.motif === 'photo' && btn('Changer la photo', photo)),
-          m.motif === 'photo' && field('Assombrir la photo', el('input', { type: 'range', min: 0, max: 90, value: m.dim, oninput: e => up('dim', +e.target.value, 'bd') })),
-          el('div', { class: 'f' }, el('span', {}, 'Couleurs'), shows.bg && tint('bg', 'Fond'), shows.accent && tint('accent', m.motif === 'degrade' ? 'Fin du dégradé' : 'Motif'), tint('ink', 'Texte'), el('p', { class: 'hint' }, 'En auto, la bannière suit la couleur de la carte.')),
-          el('div', { class: 'f' }, el('span', {}, 'Position du texte'), seg('Position du texte', [['left', 'À gauche'], ['center', 'Au centre']], m.align, v => up('align', v))),
-          el('div', { class: 'f' }, el('span', {}, 'Lettres'), seg('Lettres', [['large', 'Larges'], ['normal', 'Normales'], ['serre', 'Serrées']], m.font, v => { up('font', v); prev(); })),
-          el('div', { class: 'f' }, el('span', {}, 'Hauteur'), seg('Hauteur', [['s', 'Fine'], ['m', 'Moyenne'], ['l', 'Grande']], m.size, v => up('size', v))),
-          btn('Télécharger la bannière', () => drawBanner(get(), color()).toBlob(b => download(b, 'banniere.png'))));
-        recolor();
+        const strip = el('div', { class: 'ideas' }), ideas = () => { const L = Banner.looks(brandColors(color())).slice(0, 6); L.forEach(l => need(l.font)); strip.replaceChildren(...L.map(l => { const c = drawMedia(studio.wear({ ...get(), tx: 0, ty: 0 }, l), color()), s = document.createElement('canvas'); s.width = 300; s.height = Math.round(300 * c.height / c.width); s.getContext('2d').drawImage(c, 0, 0, 300, s.height); return el('button', { type: 'button', title: l.name, 'aria-label': `Style ${l.name}`, onclick: () => edit(() => studio.wear(get(), l)) }, s); })); };
+        let t; const later = () => { clearTimeout(t); t = setTimeout(ideas, 350); }; ideas();
+        kids.push(btn('Ouvrir le studio', () => studio.open(get, color), 'go'), field('Titre', input(m.title, v => { up('title', v, 'bt'); later(); }, { maxlength: 80 })), field('Sous-titre', input(m.sub, v => { up('sub', v, 'bs'); later(); }, { maxlength: 120, placeholder: 'Facultatif' })), el('div', { class: 'f' }, el('span', {}, 'Styles rapides'), strip));
       } else if (m.kind === 'file') {
         const f = files.get(m.ref); kids.push(el('button', { type: 'button', class: 'drop', onclick: () => pickFile(n => { edit(() => set({ ...n, alt: get().alt, spoiler: get().spoiler })); draw(); }) }, f ? `${m.name} (${Math.max(1, Math.round(f.blob.size / 1024))} Ko). Changer` : 'Ajouter cette image de nouveau'));
       } else kids.push(field("Adresse de l'image", input(m.url, v => up('url', v, 'mu'), { type: 'url', placeholder: 'https://', inputmode: 'url' }), 'Un lien direct vers une image. Google Drive et les pages web ne marchent pas.'));
@@ -435,22 +423,24 @@
 
   /* ---------- liste de boutiques ---------- */
   function listEditor(b, get) {
-    const box = el('div', { class: 'f', style: 'gap:12px' }), rows = () => get().rows, blank = () => ({ st: 'ok', name: '', deal: '' });
+    const box = el('div', { class: 'f', style: 'gap:12px' }), rows = () => get().rows, blank = () => ({ st: 'ok', name: '', deal: '', icon: '' });
     const az = l => l.sort((a, z) => a.name.localeCompare(z.name, 'fr'));
     // Les titres restent en place, chaque partie est triée séparément.
     const sorted = l => { const g = [[]]; for (const r of l) r.st === 'head' ? g.push([r]) : g[g.length - 1].push(r); return g.flatMap(x => x[0] && x[0].st === 'head' ? [x[0], ...az(x.slice(1))] : az(x)); };
     const draw = focus => {
       const ta = el('textarea', { style: 'min-height:110px', placeholder: 'Amazon 30 %\nZara : 50 %\nIkea : en pause\nMode :' }); ta.value = C.listText(get());
-      const put = (i, k, v) => edit(() => { rows()[i][k] = v; }, 'l' + i + k), act = fn => { edit(() => fn(rows())); draw(); };
+      const put = (i, k, v) => edit(() => { const r = rows()[i], auto = (Detect.shop(r.name) || {}).icon || ''; r[k] = v; if (k === 'name' && r.icon === auto) r.icon = (Detect.shop(v) || {}).icon || ''; }, 'l' + i + k), act = fn => { edit(() => fn(rows())); draw(); };
       const insert = i => { edit(() => rows().splice(i, 0, blank())); draw(i); };
+      const L = get(), look = k => el('input', { type: 'color', class: 'in', value: L.look[k] || (k === 'bg' ? '#22232b' : (C.find(msg(), b.id).card || {}).color || '#5865f2'), 'aria-label': k === 'bg' ? 'Fond du mur' : 'Couleur du mur', oninput: e => edit(() => { get().look[k] = e.target.value; }, 'w' + k) });
       box.replaceChildren(
+        el('div', { class: 'f' }, el('span', {}, 'Affichage'), seg('Affichage', [['texte', 'Texte'], ['image', 'Mur en image']], L.view, v => { edit(() => { get().view = v; }); draw(); }), L.view === 'texte' ? seg('Style des lignes', [['pastilles', '🟢 État'], ['emojis', '👟 Catégorie'], ['simple', 'Simple']], L.style, v => edit(() => { get().style = v; get().rows = Detect.enrich(get().rows); })) : el('div', { class: 'pals' }, look('accent'), look('bg'), el('select', { class: 'in', 'aria-label': 'Lettres du mur', onchange: e => edit(() => { get().look.font = e.target.value; }) }, Object.entries(Banner.FONTS).map(([k, f]) => el('option', { value: k, selected: k === (L.look.font || 'normal') }, f[0]))))),
         el('div', { class: 'shops' }, rows().map((r, i) => el('div', { class: 'shop' },
           input(r.name, v => put(i, 'name', v), { class: 'in name', placeholder: r.st === 'head' ? 'Titre de la partie' : 'Boutique', 'aria-label': `Nom de la ligne ${i + 1}`, maxlength: 100 }),
           r.st !== 'head' && input(r.deal, v => put(i, 'deal', v), { class: 'in deal', placeholder: r.st === 'pause' ? 'en pause' : 'Réduction', 'aria-label': `Réduction de la ligne ${i + 1}`, maxlength: 200, onkeydown: e => { if (e.key === 'Enter') insert(i + 1); } }),
           el('select', { class: 'in', 'aria-label': `État de la ligne ${i + 1}`, onchange: e => { put(i, 'st', e.target.value); draw(); } }, [['ok', '🟢 Dispo'], ['new', '🆕 Nouveau'], ['pause', '🟠 En pause'], ['head', 'Titre']].map(([v, t]) => el('option', { value: v, selected: v === r.st }, t))),
           el('div', { class: 'tools' }, ib('up', `Monter la ligne ${i + 1}`, () => act(l => l.splice(i - 1, 0, l.splice(i, 1)[0])), { disabled: !i }), ib('bin', `Supprimer la ligne ${i + 1}`, () => act(l => l.splice(i, 1))))))),
-        el('div', { class: 'row', style: 'justify-content:flex-start' }, btn('Ajouter une boutique', () => insert(rows().length)), rows().length > 1 && btn('Trier de A à Z', () => act(l => l.splice(0, l.length, ...sorted([...l]))))),
-        el('details', { open: !rows().length }, el('summary', {}, "Coller ma liste d'un coup"), el('div', { class: 'f' }, ta, el('p', { class: 'hint' }, 'Une boutique par ligne, avec sa réduction. Une ligne qui finit par deux points devient un titre.'), btn('Utiliser cette liste', () => { const l = C.parseList(ta.value); if (!l.length) return ta.focus(); edit(() => { get().rows = l; }); draw(); }))),
+        el('div', { class: 'row', style: 'justify-content:flex-start' }, btn('Ajouter une boutique', () => insert(rows().length)), rows().length > 1 && [btn('Ranger par catégorie', () => act(l => l.splice(0, l.length, ...Detect.byCategory([...l])))), btn('Trier de A à Z', () => act(l => l.splice(0, l.length, ...sorted([...l]))))]),
+        el('details', { open: !rows().length }, el('summary', {}, "Coller ma liste d'un coup"), el('div', { class: 'f' }, ta, el('p', { class: 'hint' }, 'Une boutique par ligne, avec sa réduction. Une ligne qui finit par deux points devient un titre.'), btn('Utiliser cette liste', () => { const l = C.parseList(ta.value); if (!l.length) return ta.focus(); edit(() => { get().rows = Detect.enrich(l); }); draw(); }))),
         el('p', { class: 'cnt', 'data-count': b.id }));
       if (focus != null) { const n = box.querySelectorAll('.shop .name')[focus]; if (n) n.focus(); }
     };
@@ -518,7 +508,7 @@
   const dlg = $('#dlg'); let opener = null;
   function openDlg(title, body, foot, big) {
     if (!dlg.open) opener = document.activeElement;
-    dlg.className = big ? 'big' : ''; if ($('#toasts').parentNode === dlg) document.body.append($('#toasts'));
+    dlg.className = typeof big === 'string' ? 'big ' + big : big ? 'big' : ''; if ($('#toasts').parentNode === dlg) document.body.append($('#toasts'));
     dlg.replaceChildren(el('div', { class: 'dh' }, el('h2', { id: 'dlgt' }, title), ib('close', 'Fermer', closeDlg)), el('div', { class: 'db' }, ...[body].flat().filter(Boolean)), ...(foot ? [el('div', { class: 'df' }, ...[foot].flat().filter(Boolean))] : []));
     if (!dlg.open) dlg.showModal();
   }
@@ -527,7 +517,7 @@
   dlg.addEventListener('mousedown', e => { if (e.target === dlg) { const r = dlg.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeDlg(); } });
 
   function newDlg() {
-    openDlg('Nouveau message', [el('button', { type: 'button', class: 'drop big', onclick: setupDlg }, el('b', {}, "Préparer plusieurs salons d'un coup"), el('span', { class: 'hint' }, 'Tu réponds une fois, tous les messages se remplissent.')), el('div', { class: 'tpls' }, Templates.map(t => { const m = t.build(); C.fill(m, S.answers, guild()); return el('button', { type: 'button', class: 'tpl', onclick: () => { closeDlg(); m.updated = Date.now(); S.msgs.unshift(m); S.cur = m.id; sel = null; save(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null); } }, el('div', { class: 'thumb', 'aria-hidden': 'true' }, el('div', { class: 'screen', 'data-theme': 'dark', html: staticHTML(m) })), el('b', {}, t.name), el('small', {}, t.why)); }))], null, true);
+    openDlg('Nouveau message', [el('button', { type: 'button', class: 'drop big', onclick: setupDlg }, el('b', {}, "Préparer plusieurs salons d'un coup"), el('span', { class: 'hint' }, 'Tu réponds une fois, tous les messages se remplissent.')), el('div', { class: 'tpls' }, Templates.map(t => { const m = t.build(); fillIn(m, S.answers); dress(m); return el('button', { type: 'button', class: 'tpl', onclick: () => { closeDlg(); m.updated = Date.now(); S.msgs.unshift(m); S.cur = m.id; sel = null; save(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null); } }, el('div', { class: 'thumb', 'aria-hidden': 'true' }, el('div', { class: 'screen', 'data-theme': 'dark', html: staticHTML(m) })), el('b', {}, t.name), el('small', {}, t.why)); }))], null, true);
     scaleThumbs();
   }
 
@@ -551,13 +541,15 @@
       if (!S.book.some(b => b.id === c.id)) S.book.unshift({ kind: 'channel', id: c.id, name: h.replace(/^salon /, '').replace(/\s+/g, '-'), color: null });
     }
   }
+  // Remplit un message et reconnaît les boutiques au passage.
+  const fillIn = (m, a) => { const n = C.fill(m, a, guild()); for (const { b } of C.walk(m)) if (b.type === 'list') b.rows = Detect.enrich(b.rows); return n; };
   const learn = answers => { meet(answers); for (const [h, v] of Object.entries(answers)) if (v.trim()) S.answers[h] = v.trim(); };
   function fillDlg() {
     const H = C.holes(msg()), ans = Object.fromEntries(H.map(h => [h, S.answers[h] || ''])), others = S.msgs.filter(m => m !== msg() && C.holes(m).some(h => H.includes(h)));
     let all = true;
     const run = () => {
       const only = Object.fromEntries(Object.entries(ans).filter(([, v]) => v.trim())), before = JSON.stringify(S.msgs), cur = S.cur; if (!Object.keys(only).length) return closeDlg();
-      learn(only); edit(m => C.fill(m, only, guild())); if (all) others.forEach(m => { if (C.fill(m, only, guild())) m.updated = Date.now(); });
+      learn(only); edit(m => fillIn(m, only)); if (all) others.forEach(m => { if (fillIn(m, only)) { m.updated = Date.now(); delete m.raw; } });
       save(); closeDlg(); renderAll(); const left = C.holes(msg()).length;
       toast(left ? `Il reste ${left} ${plural(left, 'case', 'cases')} à compléter.` : 'Message complet.', 'Annuler', () => { S.msgs = JSON.parse(before).map(C.cleanMessage).filter(Boolean); S.cur = cur; hist.clear(); sel = null; save(); renderAll(); });
     };
@@ -565,20 +557,19 @@
   }
 
   /* Plusieurs salons d'un coup : on choisit, on répond une fois, les aperçus se remplissent en direct. */
-  const bare = m => JSON.stringify(m.blocks, (k, v) => k === 'id' ? undefined : v);
+  // Un modèle jamais touché est remplacé par le nouveau message du même salon, pas doublé.
+  const welcome = list => { const ch = new Set(list.map(m => m.channel).filter(Boolean)); S.msgs = S.msgs.filter(m => !(m.raw && !m.sent.length && ch.has(m.channel))); S.msgs.unshift(...list); };
   function setupDlg() {
     const list = ['fonctionnement', 'boutiques', 'gratuite', 'regles', 'parrainage', 'bienvenue', 'annonce', 'faq'].map(k => Templates.find(t => t.key === k)), on = new Set(['fonctionnement', 'boutiques', 'gratuite']), ans = { ...S.answers };
     let col = null, motif = null, t;
     const chosen = () => list.filter(p => on.has(p.key));
-    const build = () => chosen().map(p => { const m = p.build(); C.fill(m, ans, guild()); for (const b of m.blocks) if (col && b.type === 'card') b.color = col; if (motif) for (const x of C.medias(m)) if (x.m.kind === 'banner') x.m.motif = motif; return m; });
+    const build = () => chosen().map(p => { const m = p.build(); fillIn(m, ans); if (!col && !motif) dress(m); else dress(m, null); for (const b of m.blocks) if (col && b.type === 'card') b.color = col; if (motif) for (const x of C.medias(m)) if (x.m.kind === 'banner') x.m.motif = motif; return m; });
     const shots = el('div', { class: 'tpls shots' }), form = el('div', { class: 'f', style: 'gap:16px' });
     const show = () => { meet(ans); shots.replaceChildren(...build().map(m => el('div', { class: 'tpl' }, el('div', { class: 'thumb', 'aria-hidden': 'true' }, el('div', { class: 'screen', 'data-theme': 'dark', html: staticHTML(m) })), el('b', {}, '# ' + m.channel)))); scaleThumbs(); go.disabled = !on.size; go.textContent = plural(on.size, 'Créer le message', `Créer les ${on.size} messages`); };
     const later = () => { clearTimeout(t); t = setTimeout(show, 250); };
     const ask = () => { const H = [...new Set(chosen().flatMap(p => C.holes(p.build())))]; form.replaceChildren(...[...H.filter(isChan), ...H.filter(h => !isChan(h))].map(h => holeField(h, ans, later))); };
     const go = btn('', () => {
-      learn(ans); const made = build(), raw = new Map(chosen().map(p => [p.build().channel, bare(p.build())]));
-      // Les brouillons de départ jamais touchés sont remplacés, pas doublés.
-      S.msgs = S.msgs.filter(m => m.sent.length || raw.get(m.channel) !== bare(m)); S.msgs.unshift(...made); S.cur = made[0].id; sel = null; save(); closeDlg(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null);
+      learn(ans); const made = build(); welcome(made); S.cur = made[0].id; sel = null; save(); closeDlg(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null);
       toast(made.some(m => C.holes(m).length) ? `${made.length} ${plural(made.length, 'message créé', 'messages créés')}. Il reste des cases jaunes à compléter.` : `${made.length} ${plural(made.length, 'message prêt', 'messages prêts')} à publier.`);
     }, 'go');
     const sw = el('div', { class: 'sw', role: 'group', 'aria-label': 'Couleur commune' }), pickCol = c => { col = c; [...sw.children].forEach((x, i) => x.setAttribute('aria-pressed', String((SWATCHES[i] || null) === col))); };
@@ -589,6 +580,82 @@
     ask(); show();
   }
   const scaleThumbs = () => dlg.querySelectorAll('.thumb').forEach(t => { t.firstChild.style.transform = `scale(${t.clientWidth / 560})`; });
+
+  /* ---------- identité du serveur ---------- */
+  const brandColors = c => S.brand.colors.length ? S.brand.colors : [c || '#5865f2'];
+  const looks = () => Banner.looks(brandColors());
+  // Change beaucoup de messages d'un coup, avec un seul retour en arrière.
+  function bulk(fn, text) {
+    const before = JSON.stringify(S.msgs), cur = S.cur; fn(); S.msgs.forEach(m => { m.updated = Date.now(); }); save(); renderAll();
+    toast(text, 'Annuler', () => { S.msgs = JSON.parse(before).map(C.cleanMessage).filter(Boolean); S.cur = cur; hist.clear(); sel = null; save(); renderAll(); });
+  }
+  function dress(m, L = looks()[S.brand.look]) {
+    if (S.brand.sign && S.brand.name) { if (!m.who.name && !/discord|clyde/i.test(S.brand.name)) m.who.name = S.brand.name.slice(0, 80); if (!m.who.avatar) m.who.avatar = S.brand.avatar; }
+    if (!L) return m;
+    for (const { b } of C.walk(m)) { if (b.type === 'card' && L.card) b.color = L.card; if (b.type === 'list') b.look = { bg: L.bg && Banner.lch(L.bg).c < .06 ? L.bg : null, accent: L.card || L.accent, ink: null, font: ['pixel', 'feutre', 'chic'].includes(L.font) ? 'normal' : L.font }; }
+    for (const x of C.medias(m)) if (x.m.kind === 'banner') { studio.wear(x.m, L); if (S.brand.onBanner && S.brand.logo && !x.m.logo) Object.assign(x.m, { logo: S.brand.logo, lpos: L.align === 'center' ? 'haut' : 'gauche', lring: true, ls: L.align === 'center' ? 110 : 150 }); }
+    return m;
+  }
+  async function readLogo(ref) { await decode(ref); S.brand.logo = ref; S.brand.colors = Banner.palette(files.get(ref).img); }
+  async function readInvite(code) {
+    let j; try { j = await call(`/invites/${encodeURIComponent(code)}?with_counts=true`); } catch (e) { throw new Error(e.status === 404 ? "Cette invitation n'existe pas ou a expiré. Crées-en une nouvelle dans Discord." : why(e).text); }
+    const g = j.guild; if (!g) throw new Error("Cette invitation ne mène pas à un serveur.");
+    Object.assign(S.brand, { name: String(g.name).slice(0, 100), members: +j.approximate_member_count || 0, avatar: g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=256` : '' }); S.prefs.guild = g.id;
+    if (g.description && !S.answers['ce que fait le serveur en une phrase']) S.answers['ce que fait le serveur en une phrase'] = String(g.description).slice(0, 300);
+    const pic = g.icon ? S.brand.avatar.replace('256', '512') : g.banner ? `https://cdn.discordapp.com/banners/${g.id}/${g.banner}.png?size=512` : '';
+    if (pic) try { const f = await storeFile(await (await fetch(pic)).blob(), 'logo.png'); await readLogo(f.ref); if (!g.icon) S.brand.logo = ''; } catch { toast("Le logo n'a pas pu être lu. Ajoute-le depuis ton PC."); }
+    save(true);
+  }
+  function brandDlg(code) {
+    const B = S.brand, stat = el('p', { class: 'hint', role: 'status' }), card = el('div', { class: 'f', style: 'gap:14px' }), grid = el('div', { class: 'looks' }); let url = typeof code === 'string' ? code : '';
+    const sample = () => { const m = [...C.medias(msg())].find(x => x.m.kind === 'banner'); return m ? m.m : C.banner(B.name || 'Ton serveur', 'Voilà ce que ça donne'); };
+    const paint = () => {
+      const L = looks(); L.forEach(l => need(l.font));
+      grid.replaceChildren(...L.map((l, i) => { const m = dress(C.make.message('x', [C.make.card(l.card, [C.make.gallery([{ ...JSON.parse(JSON.stringify(sample())), logo: '' }])])]), l).blocks[0].items[0].items[0]; const c = drawMedia(m, l.card), s = document.createElement('canvas'); s.width = 480; s.height = Math.round(480 * c.height / c.width); s.getContext('2d').drawImage(c, 0, 0, 480, s.height); return el('button', { type: 'button', class: 'look', 'aria-pressed': String(B.look === i), onclick: () => { B.look = i; save(); paint(); } }, s, el('span', {}, l.name)); }));
+      go.disabled = B.look < 0;
+    };
+    const show = () => {
+      const f = files.get(B.logo);
+      card.replaceChildren(...[el('div', { class: 'ident' }, f ? el('img', { src: f.url, alt: 'Logo', width: 64, height: 64 }) : el('div', { class: 'nologo', 'aria-hidden': 'true' }, (B.name || '?')[0].toUpperCase()), el('div', {}, input(B.name, v => { B.name = v; save(); }, { class: 'in', placeholder: 'Nom du serveur', 'aria-label': 'Nom du serveur', maxlength: 100 }), B.members ? el('p', { class: 'hint' }, `${B.members.toLocaleString('fr-FR')} membres, serveur reconnu`) : null)),
+        el('div', { class: 'chips' }, btn(B.logo ? 'Changer le logo' : 'Lire les couleurs depuis mon logo', () => pickFile(async x => { try { await readLogo(x.ref); B.look = Math.max(0, B.look); save(true); show(); paint(); } catch { toast('Cette image est illisible.'); } }))),
+        el('div', { class: 'f' }, el('span', {}, 'Couleurs'), el('div', { class: 'pals' }, B.colors.map((c, i) => el('span', { class: 'pal1' }, el('input', { type: 'color', value: c, 'aria-label': `Couleur ${i + 1}`, oninput: e => { B.colors[i] = e.target.value; save(); clearTimeout(show.t); show.t = setTimeout(paint, 120); } }), B.colors.length > 1 && ib('close', `Retirer la couleur ${i + 1}`, () => { B.colors.splice(i, 1); save(); show(); paint(); }))), B.colors.length < 4 && btn('Ajouter', () => { B.colors.push(B.colors.length ? looks()[0].bg2 : '#5865f2'); save(); show(); paint(); })), B.colors.length > 1 && btn('Inverser les deux premières', () => { B.colors.splice(0, 2, B.colors[1], B.colors[0]); save(); show(); paint(); })),
+        el('div', {}, check('Logo sur les bannières', B.onBanner, v => { B.onBanner = v; save(); paint(); }), check('Publier avec le nom et le logo du serveur', B.sign, v => { B.sign = v; save(); }, 'Pour les webhooks. Un bot garde son propre nom.'))].filter(Boolean));
+    };
+    const read = async () => { const d = Detect.detect(url); if (!d || d.kind !== 'invite') { stat.textContent = "Colle un lien d'invitation, par exemple https://discord.gg/abcdef"; return; } stat.textContent = 'Lecture du serveur...'; try { await readInvite(d.code); B.look = Math.max(0, B.look); stat.textContent = 'Nom, logo et couleurs trouvés.'; show(); paint(); } catch (e) { stat.textContent = e.message; } };
+    const inv = input(url, v => { url = v; if ((Detect.detect(v) || {}).kind === 'invite') { clearTimeout(read.t); read.t = setTimeout(read, 350); } }, { type: 'url', placeholder: 'https://discord.gg/...' });
+    const go = btn(plural(S.msgs.length, 'Appliquer à mon message', `Appliquer à mes ${S.msgs.length} messages`), () => { closeDlg(); bulk(() => S.msgs.forEach(m => { for (const x of C.medias(m)) if (x.m.kind === 'banner' && x.m.logo === S.brand.logo) x.m.logo = ''; dress(m); }), `Style « ${looks()[B.look].name} » appliqué. Les nouveaux messages le prendront aussi.`); }, 'go');
+    openDlg('Style de mon serveur', el('div', { class: 'setup' }, el('div', { class: 'f', style: 'gap:18px' }, field('Invitation de ton serveur', inv, 'Le nom, le logo et les couleurs sont détectés tout seuls.'), stat, card), grid), [B.look >= 0 ? btn('Ne plus appliquer de style', () => { B.look = -1; save(); paint(); go.disabled = true; }, 'ghost') : null, go], true);
+    onFont = () => paint(); dlg.addEventListener('close', () => { onFont = null; }, { once: true });
+    show(); paint(); if (url) read();
+  }
+
+  /* ---------- coller et détecter ---------- */
+  function pasteDlg(text) {
+    const out = el('div', { class: 'f found' }), ta = el('textarea', { class: 'in', placeholder: 'Ton règlement, ta liste de boutiques, un webhook, une invitation, un lien, du JSON, des couleurs...', 'aria-label': 'Ce que tu colles', style: 'min-height:260px' }); ta.value = typeof text === 'string' ? text : ''; let t;
+    const say = (what, ...kids) => out.replaceChildren(el('p', { class: 'reco' }, 'Reconnu : ', el('b', {}, what)), ...kids.flat().filter(Boolean));
+    const shot = m => el('div', { class: 'thumb live' }, el('div', { class: 'screen', 'data-theme': S.prefs.theme, html: staticHTML(m) }));
+    const adoptOne = (m, txt) => { delete m.raw; welcome([m]); S.cur = m.id; sel = null; save(); closeDlg(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null); toast(txt); };
+    const look = () => {
+      const d = Detect.detect(ta.value); if (!d) return out.replaceChildren(el('p', { class: 'hint' }, "Colle quelque chose à gauche. Tu peux aussi faire Ctrl V n'importe où dans l'outil."));
+      if (d.kind === 'webhook') return say('un webhook', el('p', {}, `Il servira à publier « ${msg().name} ».`), btn('Ajouter ce salon', async e => { e.target.disabled = true; try { await addHook(d.url, msg().channel); sendDlg(); } catch (x) { e.target.disabled = false; toast(x.message); } }, 'go'));
+      if (d.kind === 'invite') return say('une invitation Discord', el('p', {}, 'Je peux lire le nom, le logo et les couleurs du serveur.'), btn('Détecter mon serveur', () => brandDlg('https://discord.gg/' + d.code), 'go'));
+      if (d.kind === 'message') return say('un message déjà publié', btn('Le récupérer pour le modifier', () => importDlg(d.url), 'go'));
+      if (d.kind === 'channel') { let n = ''; return say('un salon', field('Son nom', input('', v => { n = v; }, { placeholder: 'tickets' })), btn('Retenir ce salon', () => { const c = C.parseChannel(d.url); S.prefs.guild = c.guild; S.book = [{ kind: 'channel', id: c.id, name: (n.trim() || 'salon').replace(/^#/, ''), color: null }, ...S.book.filter(x => x.id !== c.id)]; save(); closeDlg(); renderAll(); toast('Salon ajouté au menu Mention.'); }, 'go')); }
+      if (d.kind === 'emoji') return say(`l'emoji ${d.name}`, btn('Ajouter à mes emojis', () => { if (!S.emojis.some(e => e.id === d.id)) S.emojis.unshift({ id: d.id, name: d.name, animated: d.animated }); save(); closeDlg(); toast('Emoji ajouté.'); }, 'go'));
+      if (d.kind === 'json') return say(plural(d.result.messages.length, 'un message Discord', `${d.result.messages.length} messages Discord`), shot(d.result.messages[0]), btn('Importer', () => take(ta.value).catch(e => toast(e.message)), 'go')), scaleThumbs();
+      if (d.kind === 'colors') return say(plural(d.colors.length, 'une couleur', `${d.colors.length} couleurs`), el('div', { class: 'pals' }, d.colors.map(c => el('i', { class: 'dot', style: '--s:' + c }))), btn('En faire les couleurs de mon serveur', () => { S.brand.colors = d.colors.slice(0, 4); S.brand.look = Math.max(0, S.brand.look); save(); brandDlg(); }, 'go'));
+      if (d.kind === 'image') return say('une image en ligne', el('img', { src: d.url, alt: '', class: 'pic', referrerpolicy: 'no-referrer' }), btn("L'ajouter au message", () => { closeDlg(); NEW._ = () => C.make.gallery([C.link(d.url)]); add('_'); delete NEW._; }, 'go'));
+      if (d.kind === 'link') return say('un lien', btn('En faire un bouton du message', () => { closeDlg(); NEW._ = () => C.make.buttons([C.make.button('', d.url)]); add('_'); delete NEW._; }, 'go'));
+      if (d.kind === 'shops') {
+        const mine = [...C.walk(msg())].find(w => w.b.type === 'list'); let cat = d.known > 3;
+        const rows = () => cat ? Detect.byCategory(d.rows) : d.rows, make = () => { const m = Templates.find(t => t.key === 'boutiques').build(); const l = [...C.walk(m)].find(w => w.b.type === 'list').b; l.rows = rows(); if (cat) l.style = 'emojis'; fillIn(m, S.answers); return dress(m); }, pv = el('div'), re = () => { pv.replaceChildren(shot(make())); scaleThumbs(); };
+        say(`${d.rows.filter(r => r.st !== 'head').length} boutiques, dont ${d.known} identifiées`, check('Ranger par catégorie', cat, v => { cat = v; re(); }), pv, el('div', { class: 'chips' }, btn('Créer le message', () => adoptOne(make(), 'Message créé depuis ta liste.'), 'go'), mine && btn('Remplacer la liste du message ouvert', () => { edit(() => { mine.b.rows = rows(); }); closeDlg(); select(mine.b.id); toast('Liste mise à jour.'); }))); return re();
+      }
+      const m = dress(d.message); say(d.found.length ? d.found.join(', ') : 'un texte', shot(m), btn('Créer ce message', () => adoptOne(m, 'Message créé. Clique dessus pour ajuster.'), 'go')); scaleThumbs();
+    };
+    ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(look, 200); });
+    openDlg('Coller et détecter', el('div', { class: 'setup half' }, ta, out), null, true); look(); if (!ta.value) ta.focus();
+  }
 
   /* ---------- Discord ---------- */
   async function call(path, opt = {}, token) {
@@ -610,7 +677,8 @@
   let sending = false, preparing = 0;
   async function publish(d, rec, m = msg()) {
     const t0 = Date.now(), { payload, files: list, paths } = C.toPayload(m), bot = d.kind === 'bot';
-    const blobs = await Promise.all(list.map(f => f.media.kind === 'banner' ? new Promise(ok => drawBanner(f.media, f.color).toBlob(ok, 'image/png')) : files.get(f.media.ref).blob));
+    await Promise.all(list.filter(f => f.media.font).map(f => need(f.media.font)));
+    const blobs = await Promise.all(list.map(f => f.media.kind !== 'file' ? new Promise(ok => drawMedia(f.media, f.color).toBlob(ok, 'image/png')) : files.get(f.media.ref).blob));
     if (!rec && !bot) Object.assign(payload, C.identity(m));
     if (rec) { payload.flags = 32768; if (!blobs.length) payload.attachments = []; if (rec.legacy) { payload.content = null; payload.embeds = []; } }
     let opt = { json: payload };
@@ -673,16 +741,20 @@
     const go = btn('', run, 'go'), x_lock = () => dlg.querySelectorAll('.all input').forEach(i => { i.disabled = true; }); sum();
     openDlg('Tout publier', el('ul', { class: 'all' }, [...ready, ...L.filter(x => x.why)].map(row)), [el('span', { id: 'pubstat', role: 'status', class: 'hint', style: 'margin-right:auto;align-self:center' }), go]);
   }
+  async function addHook(url, label) {
+    const h = C.parseWebhook(url); if (!h) throw new Error("Ce n'est pas une adresse de webhook. Elle ressemble à https://discord.com/api/webhooks/123.../abc...");
+    let d = S.dests.find(x => x.hook && x.hook.id === h.id);
+    if (d) d.hook = h;
+    else {
+      let w; try { w = await call(`/webhooks/${h.id}/${h.token}`); } catch (e) { throw new Error(why(e).text); }
+      d = { id: C.uid(), kind: 'hook', hook: h, name: w.name || 'Webhook', label: (label || '').trim() || w.name || 'Salon', avatar: avatarOf(w.id, w.avatar), channel: w.channel_id, guild: w.guild_id || '', thread: '' }; S.dests.push(d);
+    }
+    msg().dest = d.id; save(); renderAll(); return d;
+  }
   function addDest() {
     let url = '', kind = 'hook'; const box = el('div', { class: 'f', style: 'gap:12px' }), stat = el('p', { class: 'hint', role: 'status' });
     const hook = () => {
-      const go = async () => {
-        const h = C.parseWebhook(url); if (!h) { stat.textContent = "Ce n'est pas une adresse de webhook. Elle ressemble à https://discord.com/api/webhooks/123.../abc..."; return; }
-        const known = S.dests.find(x => x.hook && x.hook.id === h.id); if (known) { msg().dest = known.id; known.hook = h; save(); renderAll(); return sendDlg(); }
-        stat.textContent = 'Vérification...';
-        try { const w = await call(`/webhooks/${h.id}/${h.token}`); const x = { id: C.uid(), kind: 'hook', hook: h, name: w.name || 'Webhook', label: name.value.trim() || w.name || 'Salon', avatar: avatarOf(w.id, w.avatar), channel: w.channel_id, guild: w.guild_id || '', thread: '' }; S.dests.push(x); msg().dest = x.id; save(); renderAll(); sendDlg(); }
-        catch (e) { stat.textContent = why(e).text; }
-      };
+      const go = async () => { stat.textContent = 'Vérification...'; try { await addHook(url, name.value); sendDlg(); } catch (e) { stat.textContent = e.message; } };
       const name = input(msg().channel, () => {}, { maxlength: 60, placeholder: 'Par exemple #règles' });
       return [el('ol', { class: 'steps hint' }, el('li', {}, 'Dans Discord, ouvre Modifier le salon, puis Intégrations.'), el('li', {}, 'Crée un webhook, puis Copier l\'URL du webhook.'), el('li', {}, 'Colle-la ici.')), field('Adresse du webhook', el('input', { type: 'password', autocomplete: 'off', placeholder: 'https://discord.com/api/webhooks/...', oninput: e => url = e.target.value, onkeydown: e => e.key === 'Enter' && go() })), field('Nom pour t\'y retrouver', name), btn('Ajouter ce salon', go, 'go'), stat, el('p', { class: 'hint' }, "L'adresse reste dans ce navigateur. Toute personne qui l'a peut écrire dans le salon : ne la partage pas.")];
     };
@@ -714,12 +786,12 @@
   function codeDlg() {
     const m = msg(), L = C.toPayload(m).files, stops = C.validate(m, { bot: true, hasFile: r => files.has(r) }).filter(i => i.level === 'stop'), get = { js: () => C.toJS(m), py: () => C.toPy(m), json: () => JSON.stringify(C.toPayload(m).payload, null, 2) }; let k = S.prefs.lang || 'js';
     const pre = el('pre', { class: 'codebox', tabindex: 0, 'aria-label': 'Code' }), draw = () => pre.textContent = get[k](); draw();
-    openDlg('Code du bot', [el('p', { class: 'hint' }, 'Le message exact, prêt à coller dans le code de ton bot.'), stops.length ? el('div', { class: 'note bad' }, el('b', {}, 'Ce message n\'est pas prêt.'), el('span', {}, stops[0].text)) : null, seg('Langage', [['js', 'discord.js'], ['py', 'discord.py'], ['json', 'JSON']], k, v => { k = S.prefs.lang = v; save(); draw(); }), pre, L.length ? el('div', { class: 'note' }, el('b', {}, `${L.length} image${L.length > 1 ? 's' : ''} à mettre dans un dossier images`), el('div', { class: 'chips' }, L.map(f => btn(f.name, () => f.media.kind === 'banner' ? drawBanner(f.media, f.color).toBlob(b => download(b, f.name)) : files.has(f.media.ref) ? download(files.get(f.media.ref).blob, f.name) : toast('Cette image n\'est plus dans ce navigateur.'))))) : null], btn('Copier le code', () => copy(get[k](), 'Code copié.'), 'go'));
+    openDlg('Code du bot', [el('p', { class: 'hint' }, 'Le message exact, prêt à coller dans le code de ton bot.'), stops.length ? el('div', { class: 'note bad' }, el('b', {}, 'Ce message n\'est pas prêt.'), el('span', {}, stops[0].text)) : null, seg('Langage', [['js', 'discord.js'], ['py', 'discord.py'], ['json', 'JSON']], k, v => { k = S.prefs.lang = v; save(); draw(); }), pre, L.length ? el('div', { class: 'note' }, el('b', {}, `${L.length} image${L.length > 1 ? 's' : ''} à mettre dans un dossier images`), el('div', { class: 'chips' }, L.map(f => btn(f.name, () => f.media.kind !== 'file' ? drawMedia(f.media, f.color).toBlob(b => download(b, f.name)) : files.has(f.media.ref) ? download(files.get(f.media.ref).blob, f.name) : toast('Cette image n\'est plus dans ce navigateur.'))))) : null], btn('Copier le code', () => copy(get[k](), 'Code copié.'), 'go'));
   }
   const b64 = u8 => btoa(Array.from(u8, c => String.fromCharCode(c)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const pipe = async (data, s) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(s)).arrayBuffer());
   async function shareLink() {
-    const m = JSON.parse(JSON.stringify(msg())); delete m.sent; delete m.id; delete m.dest; const lost = [...C.refs(m)]; lost.forEach(x => { if (x.k === 'photo') x.m.photo = ''; else { x.m.kind = 'url'; x.m.url = ''; } });
+    const m = JSON.parse(JSON.stringify(msg())); delete m.sent; delete m.id; delete m.dest; const lost = [...C.refs(m)]; lost.forEach(x => { if (x.img) x.m[x.k] = ''; else { x.m.kind = 'url'; x.m.url = ''; } });
     const url = location.href.split('#')[0] + '#m=' + b64(await pipe(JSON.stringify(m), new CompressionStream('deflate-raw')));
     copy(url, lost.length ? `Lien copié, sans ${lost.length > 1 ? 'les images' : "l'image"} de ton PC.` : 'Lien copié. Il ouvre une copie du message.');
   }
@@ -734,7 +806,7 @@
   async function take(text) {
     const r = C.fromJSON(text); const map = {};
     for (const [k, v] of Object.entries(r.images)) if (/^data:image\/(png|jpeg|gif|webp);base64,/.test(v)) try { map[k] = (await storeFile(await (await fetch(v)).blob(), 'image')).ref; } catch { /* image illisible : signalée dans le message */ }
-    for (const m of r.messages) for (const x of C.refs(m)) { x.m[x.k] = map[x.ref] || x.ref; if (x.k === 'photo') await decode(x.m.photo).catch(() => {}); }
+    for (const m of r.messages) for (const x of C.refs(m)) { x.m[x.k] = map[x.ref] || x.ref; if (x.img) await decode(x.m[x.k]).catch(() => {}); }
     adopt(r); return r;
   }
   function adopt(r) { S.msgs.unshift(...r.messages); S.cur = r.messages[0].id; sel = null; save(); closeDlg(); renderAll(); setPanel(null); toast(r.notes.length ? r.notes.join(' ') : r.messages.length > 1 ? `${r.messages.length} messages importés.` : 'Message importé.'); }
@@ -746,10 +818,10 @@
     for (const x of C.medias(m)) if (/^https:\/\/(cdn|media)\.discordapp\.(com|net)\//.test(x.m.url)) try { const f = await storeFile(await (await fetch(x.m.url)).blob(), decodeURIComponent(new URL(x.m.url).pathname.split('/').pop())); Object.assign(x.m, { kind: 'file', ref: f.ref, name: f.name }); } catch { if (!r.notes.includes('Une image n\'a pas pu être reprise : ajoute-la de nouveau.')) r.notes.push('Une image n\'a pas pu être reprise : ajoute-la de nouveau.'); x.m.url = ''; }
     m.updated = 1; adopt(r);
   }
-  function importDlg() {
-    let t = '', u = ''; const s1 = el('p', { class: 'hint', role: 'status' }), s2 = el('p', { class: 'hint', role: 'status' }), d = dest(), pick = el('select', { 'aria-label': 'Publié par' }, S.dests.map(x => el('option', { value: x.id, selected: x === d }, x.label)));
+  function importDlg(link) {
+    let t = '', u = typeof link === 'string' ? link : ''; const s1 = el('p', { class: 'hint', role: 'status' }), s2 = el('p', { class: 'hint', role: 'status' }), d = dest(), pick = el('select', { 'aria-label': 'Publié par' }, S.dests.map(x => el('option', { value: x.id, selected: x === d }, x.label)));
     openDlg('Importer', [
-      el('div', { class: 'f' }, el('h3', {}, 'Un message déjà sur ton serveur'), S.dests.length ? [field('Publié par', pick), field('Lien du message', input('', v => u = v, { type: 'url', placeholder: 'https://discord.com/channels/...' })), btn('Récupérer pour le modifier', async () => { s1.textContent = 'Lecture...'; try { await fromLink(u, S.dests.find(x => x.id === pick.value)); } catch (e) { s1.textContent = e.status === 404 ? "Message introuvable. Un webhook ne peut relire que ses propres messages." : why(e, true).text; } }), s1] : el('p', { class: 'hint' }, 'Ajoute d\'abord un salon dans Publier. Seuls les messages envoyés par ton webhook ou ton bot peuvent être modifiés.')),
+      el('div', { class: 'f' }, el('h3', {}, 'Un message déjà sur ton serveur'), S.dests.length ? [field('Publié par', pick), field('Lien du message', input(u, v => u = v, { type: 'url', placeholder: 'https://discord.com/channels/...' })), btn('Récupérer pour le modifier', async () => { s1.textContent = 'Lecture...'; try { await fromLink(u, S.dests.find(x => x.id === pick.value)); } catch (e) { s1.textContent = e.status === 404 ? "Message introuvable. Un webhook ne peut relire que ses propres messages." : why(e, true).text; } }), s1] : el('p', { class: 'hint' }, 'Ajoute d\'abord un salon dans Publier. Seuls les messages envoyés par ton webhook ou ton bot peuvent être modifiés.')),
       el('div', { class: 'f' }, el('h3', {}, 'Un fichier ou du JSON'), el('p', { class: 'hint' }, 'Une sauvegarde d\'Enseigne, un message de Discohook, un embed classique ou le JSON de ton bot.'), btn('Ouvrir un fichier', () => $('#json').click()), field('Ou colle le JSON', el('textarea', { style: 'min-height:120px;font-family:Consolas,monospace', oninput: e => t = e.target.value })), btn('Importer ce JSON', async () => { try { await take(t); } catch (e) { s2.textContent = e.message; } }), s2)]);
   }
   $('#json').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) try { await take(await f.text()); } catch (x) { toast(x.message); } });
@@ -757,21 +829,27 @@
   /* ---------- branchements ---------- */
   $('#undo').innerHTML = svg('undo'); $('#redo').innerHTML = svg('redo');
   $('#undo').onclick = () => travel('u', 'r'); $('#redo').onclick = () => travel('r', 'u');
-  $('#share').onclick = shareLink; $('#code').onclick = codeDlg; $('#send').onclick = () => sendDlg(); $('#new').onclick = newDlg; $('#import').onclick = importDlg; $('#backup').onclick = backup; $('#setup').onclick = setupDlg; $('#pubup').onclick = allDlg;
+  $('#share').onclick = shareLink; $('#code').onclick = codeDlg; $('#send').onclick = () => sendDlg(); $('#new').onclick = newDlg; $('#import').onclick = importDlg; $('#backup').onclick = backup; $('#detect').onclick = pasteDlg; $('#brand').onclick = brandDlg; $('#setup').onclick = setupDlg; $('#pubup').onclick = allDlg;
   $('#whobtn').onclick = () => select(null, true);
   $('#meter').onclick = () => { const s = issues.find(i => i.level === 'stop' && !hole(i)); if (s) return goIssue(s); if (C.holes(msg()).length) return fillDlg(); goIssue(issues.find(i => i.id)); };
   $('#msgname').addEventListener('input', e => edit(m => { m.name = e.target.value.trim() || 'Sans nom'; }, 'name')); $('#msgname').addEventListener('blur', e => e.target.value = msg().name); $('#msgname').addEventListener('keydown', e => e.key === 'Enter' && e.target.blur());
-  $('#pal').append(...[['card', 'Carte'], ['text', 'Texte'], ['banner', 'Bannière'], ['image', 'Image'], ['list', 'Liste de boutiques'], ['section', 'Texte et image'], ['sep', 'Séparateur'], ['buttons', 'Boutons de lien']].map(([k, t]) => el('button', { type: 'button', html: pic(k) + `<span>${t}</span>`, onclick: () => add(k) })));
+  $('#pal').append(...[['card', 'Carte'], ['text', 'Texte'], ['banner', 'Bannière'], ['image', 'Image'], ['list', 'Boutiques'], ['section', 'Texte, image'], ['sep', 'Séparateur'], ['buttons', 'Boutons']].map(([k, t]) => el('button', { type: 'button', html: pic(k) + `<span>${t}</span>`, onclick: () => add(k) })));
   const theme = seg('Thème de l\'aperçu', [['dark', 'Sombre'], ['ash', 'Cendre'], ['light', 'Clair']], null, v => { S.prefs.theme = v; save(); $('#screen').dataset.theme = v; }); const width = seg('Largeur de l\'aperçu', [['pc', 'Ordinateur'], ['tel', 'Téléphone']], null, v => { S.prefs.phone = v === 'tel'; save(); $('#screen').classList.toggle('phone', S.prefs.phone); });
   theme.classList.remove('full'); width.classList.remove('full'); theme.id = 'theme'; width.id = 'width'; $('#theme').replaceWith(theme); $('#width').replaceWith(width);
   $('#left').prepend(closer());
-  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { const t = b.dataset.tab; if (t === 'more') { setPanel(null); return openDlg('Plus', el('div', { class: 'menu' }, btn('Copier un lien de partage', () => { closeDlg(); shareLink(); }, ''), btn('Voir le code du bot', codeDlg, ''), btn('Importer un message', importDlg, ''), btn('Tout sauvegarder', () => { closeDlg(); backup(); }, ''), btn('Préparer mes salons', setupDlg, ''), btn('Tout publier', allDlg, ''))); } if (panel === t) return setPanel(null); if (t === 'insp') renderInsp(); setPanel(t); });
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { const t = b.dataset.tab; if (t === 'more') { setPanel(null); return openDlg('Plus', el('div', { class: 'menu' }, btn('Coller et détecter', pasteDlg, ''), btn('Style de mon serveur', brandDlg, ''), btn('Copier un lien de partage', () => { closeDlg(); shareLink(); }, ''), btn('Voir le code du bot', codeDlg, ''), btn('Importer un message', importDlg, ''), btn('Tout sauvegarder', () => { closeDlg(); backup(); }, ''), btn('Préparer mes salons', setupDlg, ''), btn('Tout publier', allDlg, ''))); } if (panel === t) return setPanel(null); if (t === 'insp') renderInsp(); setPanel(t); });
   narrow.addEventListener('change', () => setPanel(null));
   addEventListener('keydown', e => {
     if (dlg.open) return; const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (mod && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); const t = document.activeElement && document.activeElement.closest('#insp textarea'); k === 'y' || e.shiftKey ? travel('r', 'u') : travel('u', 'r'); if (t) { const n = $('#insp textarea'); if (n) { n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } } }
     if (e.key === 'Escape') { if (panel) setPanel(null); else if (sel) { const id = sel; select(null); const n = document.querySelector(`.blk[data-id="${id}"]`); if (n && n.tabIndex === 0) n.focus({ preventScroll: true }); } }
   });
+  const kit = {
+    C, el, btn, ib, seg, field, input, check, svg, pic, toast, openDlg, dlg, edit, travel, stack, files, storeFile, decode, pickFile, need, emojiGrid, download, renderAll, draw: drawMedia, onFont: null,
+    tones: (m, c) => Banner.tones(m, c, image), colors: brandColors, brandLogo: () => image(S.brand.logo) ? S.brand.logo : '', quiet: v => { quiet = v; },
+    spread: L => { closeDlg(); bulk(() => S.msgs.forEach(m => { for (const x of C.medias(m)) if (x.m.kind === 'banner') studio.wear(x.m, L); }), 'Style appliqué à toutes tes bannières.'); },
+  };
+  const studio = Studio(kit);
   const tick = () => { $('#now').textContent = "Aujourd'hui à " + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 
   S = load();
