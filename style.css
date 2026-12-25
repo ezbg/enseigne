@@ -309,6 +309,7 @@ details[open]>:not(summary){margin-bottom:12px}
 .noscript{position:fixed;inset:0;display:grid;place-items:center;background:#1b1d33}
 
 @media (max-width:1180px){.desk{grid-template-columns:212px minmax(0,1fr) 332px}.top{grid-template-columns:196px minmax(0,1fr) auto}}
+@media (min-width:1001px) and (max-width:1180px){.pal{grid-template-columns:1fr}}
 @media (max-width:1000px){
  .top{grid-template-columns:minmax(0,1fr) auto;padding:8px 10px;gap:8px}.brand,.acts .wide{display:none}
  .title input{border-color:var(--line)}

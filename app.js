@@ -957,7 +957,7 @@
     dlg.dataset.k = 'share'; dlg.addEventListener('close', () => { delete dlg.dataset.k; }, { once: true }); paintShare();
   }
   async function resume() {
-    const l = S.live; if (!l || live) return; if (!S.msgs.some(m => m.id === l.mid)) { delete S.live; return; }
+    const l = S.live; if (!l || live) return;
     let saved = null; try { saved = await idb('readonly', s => s.get('y:' + l.room)); } catch { /* reprise depuis les autres */ } await join(l.room, l.key, l.mid, null, saved || undefined); renderPeers();
   }
   function joinLink(p) {
