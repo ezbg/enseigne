@@ -38,7 +38,7 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 | **Plusieurs salons d'un coup** | Réponds une fois aux questions, les messages sortent remplis dans le même style. |
 | **Une image par boutique** | Poser les logos un par un ouvre la recherche, tu copies, Ctrl+V, et la suivante arrive. Avec des fichiers, `nike.png` va tout seul sur Nike. |
 | **Mur en vitrine** | La première boutique en grand, les autres autour. Les marges des logos sont coupées et la plaque s'adapte : un logo blanc se pose direct sur le sombre. |
-| **À plusieurs en direct** | Partager, Démarrer le direct, envoie le lien à ton pote : vous modifiez le même message en même temps et chacun voit où l'autre écrit. |
+| **À plusieurs en direct** | Partager, Démarrer le direct, envoie le lien à ton pote : vous travaillez sur le même projet en même temps : tous les messages, les images, le style, les salons et les emojis. Chacun voit où l'autre est. |
 | **Tu cliques sur le message** | L'aperçu est l'éditeur. Un contrôle signale lien oublié, texte trop long ou case vide avant l'envoi. |
 | **Modifier après publication** | Le même message se met à jour, sans repost. **Tout publier** envoie seulement ce qui a changé. |
 | **Webhook, bot ou code** | Publie depuis la page, ou copie le code exact en discord.js, discord.py ou JSON. |
@@ -59,9 +59,9 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 
 ## Travailler à plusieurs
 
-Partager, puis **Démarrer le direct** : le lien est copié. Ton pote l'ouvre, met son nom, et vous êtes sur le même message. Annuler ne défait que tes propres changements. Si l'un perd le réseau, tout se fusionne à son retour.
+Partager, puis **Démarrer le direct** : le lien est copié. Ton pote l'ouvre, met son nom, et vous êtes sur le même projet. Clique sur sa pastille pour aller là où il est. Ses brouillons à lui restent chez lui. Annuler ne défait que tes propres changements. Si l'un perd le réseau, tout se fusionne à son retour.
 
-Le site n'a pas de serveur : les changements passent par deux relais publics gratuits (HiveMQ et EMQX), chiffrés en AES-GCM avec une clé qui n'existe que dans le lien. Deux limites : ces relais ne garantissent pas d'être toujours disponibles, et pour qu'un nouveau venu reçoive le message, au moins une personne doit avoir la page ouverte. Quiconque a le lien peut modifier.
+Le site n'a pas de serveur : les changements passent par deux relais publics gratuits (HiveMQ et EMQX), chiffrés en AES-GCM avec une clé qui n'existe que dans le lien. Deux limites : ces relais ne garantissent pas d'être toujours disponibles, et pour qu'un nouveau venu reçoive le projet, au moins une personne doit avoir la page ouverte. Quiconque a le lien peut modifier. Un seul onglet par navigateur tient le direct : le dernier ouvert.
 
 ## Raccourcis
 

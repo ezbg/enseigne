@@ -51,26 +51,29 @@
     s.emojis = A(j.emojis).filter(e => e && id(e.id) && /^\w{2,32}$/.test(e.name)).map(e => ({ id: e.id, name: e.name, animated: !!e.animated }));
     if (j.answers && typeof j.answers === 'object') for (const [k, v] of Object.entries(j.answers).slice(0, 200)) if (typeof v === 'string') s.answers[k] = v.slice(0, 4000);
     if (j.brand && typeof j.brand === 'object') { const b = j.brand; s.brand = { name: String(b.name || '').slice(0, 100), logo: String(b.logo || '').slice(0, 60), avatar: C.okUrl(String(b.avatar || '')) ? b.avatar : '', members: +b.members || 0, colors: A(b.colors).map(C.hex).filter(Boolean).slice(0, 4), look: Number.isInteger(b.look) && b.look < 12 ? b.look : -1, onBanner: b.onBanner !== false, sign: b.sign !== false }; }
-    if (j.live && /^\w{10,24}$/.test(j.live.room) && /^[\w-]{22}$/.test(j.live.key)) s.live = { room: j.live.room, key: j.live.key, mid: String(j.live.mid) };
-    if (j.prefs && ['dark', 'ash', 'light'].includes(j.prefs.theme)) s.prefs = { theme: j.prefs.theme, phone: !!j.prefs.phone, guild: /^\d{15,22}$/.test(j.prefs.guild) ? j.prefs.guild : '', seen: +j.prefs.seen || 0, nick: String(j.prefs.nick || '').slice(0, 24), lang: ['js', 'py', 'json'].includes(j.prefs.lang) ? j.prefs.lang : 'js' };
+    if (j.live && /^\w{10,24}$/.test(j.live.room) && /^[\w-]{22}$/.test(j.live.key)) {
+      if (j.live.v !== 2) s.oldLive = true; else { const k = j.live.back && clean(j.live.back); s.live = { v: 2, room: j.live.room, key: j.live.key, mine: A(j.live.mine).map(String), ...(j.live.fresh ? { fresh: true } : {}), ...(k ? { back: { book: k.book, emojis: k.emojis, answers: k.answers, brand: k.brand, guild: id(j.live.back.guild) ? j.live.back.guild : '' } } : {}) }; }
+    }
+    if (j.prefs && ['dark', 'ash', 'light'].includes(j.prefs.theme)) s.prefs = { theme: j.prefs.theme, phone: !!j.prefs.phone, guild: /^\d{15,22}$/.test(j.prefs.guild) ? j.prefs.guild : '', seen: +j.prefs.seen || 0, nick: String(j.prefs.nick || '').slice(0, 24), me: /^[a-z0-9]{6,24}$/.test(j.prefs.me) ? j.prefs.me : '', lang: ['js', 'py', 'json'].includes(j.prefs.lang) ? j.prefs.lang : 'js' };
     return s;
   }
   function load() { let raw = null; try { raw = localStorage.getItem(KEY); } catch { storageOk = false; } lastJSON = raw || ''; try { return clean(JSON.parse(raw)); } catch { return fresh(); } }
   let saveT;
   function save(now) {
-    if (live && liveMsg()) live.push();
+    if (asleep) return;
+    if (live) live.push();
     clearTimeout(saveT);
     const go = () => { const j = JSON.stringify(S); if (j === lastJSON) return; try { localStorage.setItem(KEY, j); lastJSON = j; } catch { if (storageOk) toast('Ton navigateur bloque la sauvegarde. Utilise « Tout sauvegarder » avant de fermer.'); storageOk = false; } };
     now ? go() : saveT = setTimeout(go, 250);
   }
   addEventListener('pagehide', () => { save(true); if (live) live.gone(); });
-  addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; clearTimeout(saveT); const cur = S.cur; S = load(); if (S.msgs.some(m => m.id === cur)) S.cur = cur; if (!S.msgs.length) return; loadFiles().then(renderAll); });
+  addEventListener('storage', e => { if (e.key !== KEY || !e.newValue || live || asleep) return; clearTimeout(saveT); const cur = S.cur; S = load(); if (S.msgs.some(m => m.id === cur)) S.cur = cur; if (!S.msgs.length) return; loadFiles().then(renderAll); });
 
   const db = () => new Promise((ok, no) => { const r = indexedDB.open('enseigne', 1); r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const idb = async (mode, fn) => { const d = await db(); try { return await new Promise((ok, no) => { const t = d.transaction('img', mode), q = fn(t.objectStore('img')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } };
   async function loadFiles() {
     try {
-      const refs = new Set([S.brand.logo, ...S.msgs.flatMap(m => [...C.refs(m)].map(x => x.ref))]);
+      const refs = new Set([S.brand.logo, S.live && S.live.back && S.live.back.brand.logo, ...S.msgs.flatMap(m => [...C.refs(m)].map(x => x.ref))]);
       for (const k of await idb('readonly', s => s.getAllKeys())) {
         if (String(k).startsWith('y:')) { if (!S.live || k !== 'y:' + S.live.room) await idb('readwrite', s => s.delete(k)); continue; }
         if (!refs.has(k)) { if (!files.has(k)) await idb('readwrite', s => s.delete(k)); continue; }
@@ -111,7 +114,7 @@
   }
   let quiet = false;
   function travel(from, to) {
-    if (inLive()) return from === 'u' ? live.undo() : live.redo();
+    if (inLive()) return from === 'u' ? live.undo(msg().id) : live.redo(msg().id);
     const h = stack(); if (!h[from].length) return;
     h[to].push(snap()); const { m, sel: s } = JSON.parse(h[from].pop());
     Object.assign(msg(), m, { updated: Date.now() }); sel = s; lastTag = ''; save(); renderAll();
@@ -198,7 +201,7 @@
     const d = dest(), av = checkOpt().bot ? d.avatar : m.who.avatar.trim() || (d && d.avatar), a = $('#av'), key = av && C.okUrl(av) ? av : initial();
     if (a._k !== key) { a._k = key; a.replaceChildren(C.okUrl(key) ? el('img', { src: key, alt: '', referrerpolicy: 'no-referrer' }) : key); }
     $('#chan').textContent = m.channel || (d ? d.label.replace(/^#/, '') : 'ton-salon');
-    const h = inLive() ? { u: Array(live.undos), r: Array(live.redos) } : stack(); $('#undo').disabled = !h.u.length; $('#redo').disabled = !h.r.length; if (live) { renderPeers(); askImages(); live.here(); }
+    const h = inLive() ? { u: Array(live.undos(m.id)), r: Array(live.redos(m.id)) } : stack(); $('#undo').disabled = !h.u.length; $('#redo').disabled = !h.r.length; if (live) { renderPeers(); askImages(); live.here(); }
     issues = C.validate(m, checkOpt());
     const stops = issues.filter(i => i.level === 'stop' && !hole(i)).length, holes = C.holes(m).length, n = C.count(m), mt = $('#meter');
     mt.dataset.l = stops ? 'stop' : issues.length ? 'warn' : 'ok';
@@ -209,7 +212,7 @@
     for (const f of document.querySelectorAll('[data-count]')) { const w = C.find(m, f.dataset.count); if (w) f.textContent = `${C.mdOf(w.b).length} caractères ici, ${n.text} sur ${C.LIM.text} au total`; }
   }
   const dot = m => (m.blocks.find(b => b.color) || {}).color || '#8a8b93';
-  const sub = m => { const a = Math.max(0, ...m.sent.map(s => s.at)); return a ? m.updated > a ? 'Modifié depuis la publication' : 'Publié ' + C.when(a / 1000, 'R') : 'Brouillon'; };
+  const sub = m => { const a = Math.max(0, ...m.sent.map(s => s.at), m.pub ? m.pub.at : 0); return a ? m.updated > a ? 'Modifié depuis la publication' : 'Publié ' + C.when(a / 1000, 'R') : 'Brouillon'; };
 
   /* ---------- sélection et panneaux ---------- */
   const desk = $('.desk'), narrow = matchMedia('(max-width:1000px)');
@@ -541,8 +544,10 @@
   }
 
   function renderMsgs() {
-    $('#msgs').replaceChildren(...S.msgs.map(m => el('li', { class: m === msg() ? 'on' : '' }, el('button', { type: 'button', class: 'pick', 'aria-current': String(m === msg()), onclick: () => { S.cur = m.id; sel = null; save(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null); } }, el('i', { style: '--dot:' + dot(m) }), el('span', {}, el('b', {}, m.name), el('small', {}, sub(m)))),
-      el('div', { class: 'tools', style: 'flex-wrap:nowrap;gap:0' }, ib('copy', `Dupliquer ${m.name}`, () => { const c = C.cleanMessage({ ...JSON.parse(JSON.stringify(m)), id: '', name: (m.name + ' copie').slice(0, 80), sent: [] }); S.msgs.splice(S.msgs.indexOf(m) + 1, 0, c); S.cur = c.id; sel = null; save(); renderAll(); }), ib('bin', `Supprimer ${m.name}`, () => { if (live && m.id === liveMid) leave(true); const i = S.msgs.indexOf(m), cur = S.cur; S.msgs.splice(i, 1); if (!S.msgs.length) S.msgs.push(Templates.find(t => t.key === 'vide').build()); if (!S.msgs.some(x => x.id === S.cur)) S.cur = S.msgs[Math.max(0, i - 1)].id; sel = null; save(); renderAll(); toast(`« ${m.name} » supprimé ici. Rien n'a bougé sur Discord.`, 'Annuler', () => { S.msgs.splice(i, 0, m); S.cur = cur; save(); renderAll(); }); })))));
+    const own = S.live && S.msgs.find(m => mineOnly(m.id));
+    $('#msgs').replaceChildren(...S.msgs.flatMap(m => [m === own && el('li', { class: 'sep' }, 'Mes brouillons, pas partagés'), el('li', { class: m === msg() ? 'on' : '', 'data-id': m.id }, el('button', { type: 'button', class: 'pick', 'aria-current': String(m === msg()), onclick: () => { S.cur = m.id; sel = null; save(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null); } }, el('i', { style: '--dot:' + dot(m) }), el('span', {}, el('b', {}, m.name), el('small', {}, sub(m)))),
+      el('div', { class: 'tools', style: 'flex-wrap:nowrap;gap:0' }, ib('copy', `Dupliquer ${m.name}`, () => { const c = C.cleanMessage({ ...JSON.parse(JSON.stringify(m)), id: '', name: (m.name + ' copie').slice(0, 80), sent: [] }); S.msgs.splice(S.msgs.indexOf(m) + 1, 0, c); S.cur = c.id; sel = null; save(); renderAll(); }), ib('bin', `Supprimer ${m.name}`, () => { const i = S.msgs.indexOf(m), cur = S.cur; S.msgs.splice(i, 1); if (!S.msgs.length) S.msgs.push(Templates.find(t => t.key === 'vide').build()); if (!S.msgs.some(x => x.id === S.cur)) S.cur = S.msgs[Math.max(0, i - 1)].id; sel = null; save(); renderAll(); toast(`« ${m.name} » supprimé ici. Rien n'a bougé sur Discord.`, 'Annuler', () => { S.msgs.splice(i, 0, m); S.cur = cur; save(); renderAll(); }); })))]).filter(Boolean));
+    if (live) renderPeers();
   }
   function renderAll() {
     const sc = $('#screen'); sc.dataset.theme = S.prefs.theme; sc.classList.toggle('phone', S.prefs.phone);
@@ -782,7 +787,7 @@
     const thread = rec ? (rec.channel !== d.channel ? rec.channel : '') : d.thread; if (thread) q.set('thread_id', thread);
     try {
       const r = await call(bot ? `/channels/${chan}/messages${rec ? '/' + rec.id : ''}` : `${hookPath(d)}${rec ? '/messages/' + rec.id : ''}?${q}`, opt, bot ? botToken : '');
-      if (rec) { rec.at = t0; delete rec.legacy; } else m.sent.unshift({ id: r.id, dest: d.id, channel: r.channel_id || chan, guild: d.guild || '', at: t0 });
+      if (rec) { rec.at = t0; delete rec.legacy; } else m.sent.unshift({ id: r.id, dest: d.id, channel: r.channel_id || chan, guild: d.guild || '', at: t0 }); m.pub = { at: t0, by: nick() };
       m.dest = d.id; save(true); renderMsgs(); return { ok: true, rec: rec || m.sent[0] };
     } catch (e) { const x = why(e, bot, paths); if (x.gone && rec) { m.sent = m.sent.filter(s => s !== rec); save(); renderMsgs(); } return { ...x, ok: false }; }
   }
@@ -924,19 +929,40 @@
   $('#json').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) try { await take(await f.text()); } catch (x) { toast(x.message); } });
 
   /* ---------- travail à plusieurs ---------- */
-  let live = null, liveMid = '', stale = false, persistT;
-  const liveMsg = () => S.msgs.find(m => m.id === liveMid), inLive = () => live && live.ready && msg().id === liveMid;
+  let live = null, stale = false, persistT, asleep = false;
+  const KEEP = ['book', 'emojis', 'answers', 'brand'], mineOnly = id => !!(S.live && S.live.mine.includes(id)), shared = () => S.msgs.filter(m => !mineOnly(m.id)), inLive = () => live && live.ready && !mineOnly(msg().id);
+  const byId = l => Object.fromEntries(l.map(({ id, ...o }) => [id, o])), common = () => ({ book: byId(S.book), emojis: byId(S.emojis), answers: S.answers, brand: S.brand, guild: guild() });
   const nick = () => (S.prefs.nick || '').trim() || 'Invité';
   // Met à jour un champ en cours de frappe sans déplacer le curseur de façon absurde.
   function patchText(ta, v) {
     const o = ta.value; if (o === v) return; let a = 0; const n = Math.min(o.length, v.length); while (a < n && o[a] === v[a]) a++; let b = 0; while (b < n - a && o[o.length - 1 - b] === v[v.length - 1 - b]) b++;
     const s = ta.selectionStart, e = ta.selectionEnd, y = ta.scrollTop, mv = p => p <= a ? p : p >= o.length - b ? p + v.length - o.length : a; ta.value = v; ta.setSelectionRange(mv(s), mv(e)); ta.scrollTop = y;
   }
+  const bare = m => JSON.stringify([m.name, m.channel, m.silent, m.ping, m.who, m.pub, m.blocks]);
+  // Reçoit la version fusionnée du projet. Les données d'abord, l'affichage ensuite.
   function applied(d) {
-    let m = liveMsg();
-    if (!m) { m = C.cleanMessage({ ...d, id: liveMid, blocks: d.blocks }); if (!m) return; S.msgs.unshift(m); S.cur = m.id; sel = null; save(); renderAll(); setPanel(null); closeDlg(); toast('Tu es dans le message. Vos changements se voient en direct.'); live.here(); return; }
-    const c = C.cleanMessage({ ...d, id: m.id }), was = JSON.stringify([sel && (C.find(m, sel) || {}).b, m.who, m.channel, m.silent, m.ping]), cur = m === msg(); if (!c) return;
-    Object.assign(m, { name: c.name, channel: c.channel, who: c.who, silent: c.silent, ping: c.ping, blocks: c.blocks, updated: Date.now() }); delete m.raw; save(); if (!cur) return renderMsgs();
+    const cur = msg(), first = S.live.fresh, was = JSON.stringify([sel && (C.find(cur, sel) || {}).b, cur.who, cur.channel, cur.silent, cur.ping]), before = bare(cur), names = JSON.stringify(shared().map(m => [m.id, m.name, dot(m), m.pub])), X0 = JSON.stringify(common());
+    const seen = new Set(), next = d.msgs.map(q => {
+      const c = C.cleanMessage(q); if (!c || seen.has(c.id)) return null; seen.add(c.id); let m = S.msgs.find(x => x.id === c.id);
+      if (m && mineOnly(m.id)) { // je reviens dans un projet que j'avais quitté : ma version modifiée est gardée à part
+        S.live.mine = S.live.mine.filter(x => x !== m.id); if (JSON.stringify(m.blocks) !== JSON.stringify(c.blocks)) { const k = C.cleanMessage({ ...JSON.parse(JSON.stringify(m)), id: '', name: (m.name + ' (ma version)').slice(0, 80) }); S.live.mine.push(k.id); S.msgs.push(k); }
+      }
+      if (!m) return { ...c, dest: '', sent: [] };
+      if (bare(m) !== bare(c)) { const touched = JSON.stringify(m.blocks) !== JSON.stringify(c.blocks); Object.assign(m, { name: c.name, channel: c.channel, who: c.who, silent: c.silent, ping: c.ping, blocks: c.blocks }); if (c.pub) m.pub = c.pub; else delete m.pub; if (touched) m.updated = Date.now(); delete m.raw; }
+      return m;
+    }).filter(Boolean);
+    const rest = S.msgs.filter(m => mineOnly(m.id) && !next.includes(m)); S.msgs = [...next, ...rest];
+    if (!S.msgs.length) { const v = Templates.find(t => t.key === 'vide').build(); S.live.mine.push(v.id); S.msgs.push(v); }
+    const x = d.x || {}, listOf = (o, old) => { const o2 = o || {}, a = old.filter(e => o2[e.id]).map(e => ({ id: e.id, ...o2[e.id] })), has = new Set(a.map(e => e.id)); return [...Object.keys(o2).filter(k => !has.has(k)).map(id => ({ id, ...o2[id] })), ...a]; };
+    const k = clean({ book: listOf(x.book, S.book), emojis: listOf(x.emojis, S.emojis), answers: x.answers, brand: x.brand }); for (const f of KEEP) S[f] = k[f]; if (/^\d{15,22}$/.test(x.guild)) S.prefs.guild = x.guild;
+    let lost = false; if (!S.msgs.includes(cur)) { lost = true; S.cur = S.msgs[0].id; sel = null; }
+    if (first) { delete S.live.fresh; const p = live.people().find(p => next.some(m => m.id === p.msg)); if (next.length) S.cur = p ? p.msg : next[0].id; sel = null; }
+    save(); askImages(); if (S.brand.logo) decode(S.brand.logo).catch(() => {});
+    if (first) { renderAll(); setPanel(null); closeDlg(); toast(`Tu es dans le projet : ${next.length} ${plural(next.length, 'message partagé', 'messages partagés')}. Tout se met à jour en direct.`); return; }
+    if (lost) { if (dlg.classList.contains('studio-dlg')) closeDlg(); renderAll(); toast(`« ${cur.name} » vient d'être supprimé par quelqu'un d'autre.`); return; }
+    if (X0 !== JSON.stringify(common())) { document.querySelectorAll('#blocks .blk').forEach(e => { e._h = null; }); renderMsgs(); renderStage(); }
+    else if (names !== JSON.stringify(shared().map(m => [m.id, m.name, dot(m), m.pub]))) renderMsgs();
+    const m = msg(); if (before === bare(m)) return renderPeers();
     if (document.activeElement !== $('#msgname')) $('#msgname').value = m.name;
     const gone = sel && !C.find(m, sel); if (gone) { sel = null; if (dlg.classList.contains('studio-dlg')) { closeDlg(); toast('Ce bloc vient d\'être supprimé par quelqu\'un d\'autre.'); } }
     renderStage(); if (kit.onFont && !gone) return kit.onFont();
@@ -946,48 +972,69 @@
   }
   $('#insp').addEventListener('focusout', () => setTimeout(() => { if (stale && !(document.activeElement && document.activeElement.closest('#insp'))) { stale = false; renderInsp(); } }));
   let typingAt = 0, typingT; $('#insp').addEventListener('input', () => { typingAt = Date.now(); if (live) { live.here(); clearTimeout(typingT); typingT = setTimeout(() => live && live.here(), 1600); } });
-  function join(room, key, mid, first, saved) {
-    liveMid = mid;
+  const lastSeen = new Map();
+  function join(room, key, first, saved) {
     live = Live.Session(room, key, {
-      message: () => C.cleanMessage(liveMsg()) || { blocks: [], who: {} }, applied, who: () => ({ name: nick(), sel: msg().id === liveMid ? sel : '', typing: Date.now() - typingAt < 1500 }), change: () => { renderPeers(); if (dlg.dataset.k === 'share') paintShare(); },
-      hello: n => toast(`${n} vient d'arriver.`), persist: get => { clearTimeout(persistT); persistT = setTimeout(() => { if (live) idb('readwrite', s => s.put(get(), 'y:' + room)).catch(() => {}); }, 250); },
+      state: () => ({ msgs: shared(), x: common() }), applied, tick: () => askImages(),
+      who: () => ({ id: S.prefs.me, name: nick(), msg: mineOnly(msg().id) ? '' : msg().id, sel: mineOnly(msg().id) ? '' : sel, typing: Date.now() - typingAt < 1500 }), change: () => { renderPeers(); if (dlg.dataset.k === 'share') paintShare(); },
+      hello: p => { if (p.id !== S.prefs.me && Date.now() - (lastSeen.get(p.id) || 0) > 60000) toast(`${p.name} vient d'arriver.`); lastSeen.set(p.id, Date.now()); }, persist: get => { clearTimeout(persistT); persistT = setTimeout(() => { if (live && !asleep) idb('readwrite', s => s.put(get(), 'y:' + room)).catch(() => {}); }, 250); },
       image: async ref => { const f = files.get(ref); if (!f) return null; if (f.blob.size < 6e5) return f.blob; if (f.blob.type === 'image/gif') return f.blob; const i = await createImageBitmap(f.blob), r = Math.min(1, 1600 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * r; c.height = i.height * r; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return new Promise(ok => c.toBlob(ok, 'image/webp', .88)); },
       gotImage: async (ref, blob) => { if (files.has(ref)) return; files.set(ref, { blob, url: URL.createObjectURL(blob) }); try { await decode(ref); } catch { files.delete(ref); return; } idb('readwrite', s => s.put(blob, ref)).catch(() => {}); bcache.clear(); document.querySelectorAll('#blocks .blk').forEach(e => { e._h = null; }); renderStage(); if (kit.onFont) kit.onFont(); },
     }, saved);
-    S.live = { room, key, mid }; save(); return live.start(first);
+    if (tabs) tabs.postMessage('direct'); save(); return live.start(first);
   }
-  function leave(quietly) { if (!live) return; const r = live.room; live.stop(); live = null; delete S.live; save(); idb('readwrite', s => s.delete('y:' + r)).catch(() => {}); renderPeers(); renderStage(); if (!quietly) toast('Tu as quitté le direct. Le message reste ici.'); }
+  /* Un seul onglet par navigateur tient le direct : le plus récent. Les autres s'arrêtent, sinon ils se marcheraient dessus. */
+  const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('enseigne') : null;
+  if (tabs) tabs.onmessage = e => {
+    if (e.data !== 'direct' || asleep) return; save(true); asleep = true; const w = live; live = null; if (w) { idb('readwrite', s => s.put(w.bytes(), 'y:' + w.room)).catch(() => {}); setTimeout(() => w.stop(), 3000); } // le temps de passer les dernières frappes au nouvel onglet
+    renderPeers(); openDlg('Le direct continue dans un autre onglet', [el('p', {}, 'Enseigne est ouvert ailleurs dans ce navigateur. Tu peux fermer cet onglet.')], btn('Continuer ici', () => location.reload(), 'go')); dlg.addEventListener('close', () => location.reload(), { once: true });
+  };
+  function leave(quietly) {
+    if (!live) return; const r = live.room, b = S.live.back; live.stop(true); live = null; delete S.live;
+    if (b) { const u = (a, z) => [...a, ...z.filter(e => !a.some(x => x.id === e.id))]; S.book = u(S.book, b.book); S.emojis = u(S.emojis, b.emojis); S.answers = b.answers; S.brand = b.brand; S.prefs.guild = b.guild; }
+    save(); idb('readwrite', s => s.delete('y:' + r)).catch(() => {}); renderAll(); renderPeers(); if (!quietly) toast('Tu as quitté le direct. Les messages restent ici, en copie.');
+  }
   const liveURL = () => `${location.href.split(/[?#]/)[0]}#direct=${live.room}.${live.key}`;
-  const askImages = () => { if (!inLive()) return; for (const x of C.refs(liveMsg())) if (!files.has(x.ref)) live.want(x.ref); };
+  function askImages() { if (!live || !live.ready) return; const R = new Set(shared().flatMap(m => [...C.refs(m)].map(x => x.ref))); if (S.brand.logo) R.add(S.brand.logo); for (const r of R) if (r && !files.has(r)) live.want(r); }
+  const goTo = p => { if (!S.msgs.some(m => m.id === p.msg)) return; if (dlg.open) closeDlg(); S.cur = p.msg; sel = null; save(); renderAll(); setPanel(null); const e = p.sel && document.querySelector(`.blk[data-id="${CSS.escape(p.sel)}"]`); if (e) e.scrollIntoView({ block: 'center' }); };
+  const face = p => el('button', { type: 'button', class: 'pav', style: '--pc:' + p.color, title: `${p.name} : aller là où il est`, 'aria-label': `Aller là où est ${p.name}`, onclick: () => goTo(p) }, p.name[0].toUpperCase());
   function renderPeers() {
-    const box = $('#peers'), on = live && liveMsg(); document.querySelectorAll('.blk.peer').forEach(e => { e.classList.remove('peer', 'typing'); e.removeAttribute('data-peer'); });
+    const box = $('#peers'); document.querySelectorAll('.blk.peer').forEach(e => { e.classList.remove('peer', 'typing'); e.removeAttribute('data-peer'); }); document.querySelectorAll('#msgs .here').forEach(e => e.remove());
     $('#share').textContent = live ? 'En direct' : 'Partager'; $('#share').classList.toggle('livebtn', !!live); if (!live) return box.replaceChildren();
-    const L = [...live.peers.values()]; box.replaceChildren(el('button', { type: 'button', class: 'pstate', 'data-s': live.on ? 'ok' : 'off', onclick: shareDlg, title: live.on ? 'Connecté' : 'Reconnexion...' }, live.on ? L.length ? `${L.length + 1} en direct` : 'Seul pour l\'instant' : 'Reconnexion...'), ...L.map(p => el('span', { class: 'pav', style: '--pc:' + p.color, title: p.name }, p.name[0].toUpperCase())));
-    if (on === msg()) for (const p of L) { const e = p.sel && [...document.querySelectorAll('#blocks .blk')].find(x => x.dataset.id === p.sel); if (e) { e.classList.add('peer'); e.classList.toggle('typing', p.typing); e.dataset.peer = p.typing ? p.name + ' écrit...' : p.name; e.style.setProperty('--pc', p.color); } }
+    const L = live.people(); box.replaceChildren(el('button', { type: 'button', class: 'pstate', 'data-s': live.on ? 'ok' : 'off', onclick: shareDlg, title: live.on ? 'Connecté' : 'Reconnexion...' }, live.on ? L.length ? `${L.length + 1} en direct` : 'Seul pour l\'instant' : 'Reconnexion...'), ...L.map(face));
+    for (const p of L) {
+      const li = p.msg && [...$('#msgs').children].find(x => x.dataset.id === p.msg); if (li) { let h = li.querySelector('.here'); if (!h) li.querySelector('.pick').append(h = el('span', { class: 'here' })); h.append(el('i', { style: '--pc:' + p.color, title: p.name }, p.name[0].toUpperCase())); }
+      if (p.msg !== msg().id) continue; const e = p.sel && [...document.querySelectorAll('#blocks .blk')].find(x => x.dataset.id === p.sel); if (e) { e.classList.add('peer'); e.classList.toggle('typing', p.typing); e.dataset.peer = p.typing ? p.name + ' écrit...' : p.name; e.style.setProperty('--pc', p.color); }
+    }
   }
   function paintShare() {
     const b = $('#livebox'); if (!b) return; if (b.contains(document.activeElement) && document.activeElement.matches('input')) return;
     const me = input(S.prefs.nick || '', v => { S.prefs.nick = v.slice(0, 24); save(); if (live) live.here(); }, { maxlength: 24, placeholder: 'Ton prénom ou ton pseudo' });
-    if (!live) return b.replaceChildren(el('p', {}, `Ton pote ouvre le lien et vous modifiez « ${msg().name} » ensemble : chacun voit où l'autre clique et ce qu'il écrit.`), field('Ton nom, pour qu\'il te reconnaisse', me), btn('Démarrer le direct', async e => {
-      e.target.disabled = true; const { room, key } = Live.fresh(), m = msg(); delete m.raw; await join(room, key, m.id, C.cleanMessage(m)); renderPeers(); paintShare(); copy(liveURL(), 'Lien copié. Envoie-le à ton pote.');
+    if (!live) return b.replaceChildren(el('p', {}, `Ton pote ouvre le lien et vous travaillez sur le même projet : ${S.msgs.length > 1 ? `tes ${S.msgs.length} messages` : 'ton message'}, tes images, ton style, tes salons et tes emojis. Chacun voit où l'autre est et ce qu'il écrit.`), field('Ton nom, pour qu\'il te reconnaisse', me), btn('Démarrer le direct', async e => {
+      e.target.disabled = true; const { room, key } = Live.fresh(); S.live = { v: 2, room, key, mine: [] }; await join(room, key, { msgs: S.msgs, x: common() }); renderPeers(); paintShare(); copy(liveURL(), 'Lien copié. Envoie-le à ton pote.');
     }, 'go'));
-    const L = [...live.peers.values()];
+    const L = live.people(), where = p => (S.msgs.find(m => m.id === p.msg) || {}).name;
     b.replaceChildren(field('Lien à envoyer', el('input', { value: liveURL(), readonly: true, onfocus: e => e.target.select() })), el('div', { class: 'chips' }, btn('Copier le lien', () => copy(liveURL(), 'Lien copié. Envoie-le à ton pote.'), 'go'), btn('Quitter le direct', () => { leave(); paintShare(); })),
-      el('div', { class: 'who2' }, el('span', { class: 'pav', style: '--pc:var(--lit)' }, nick()[0].toUpperCase()), el('b', {}, nick() + ' (toi)'), ...L.flatMap(p => [el('span', { class: 'pav', style: '--pc:' + p.color }, p.name[0].toUpperCase()), el('b', {}, p.name)])), field('Ton nom', me),
-      el('p', { class: 'hint' }, live.on ? 'Toute personne qui a ce lien peut modifier le message. Le contenu est chiffré ; tes webhooks et ton bot ne sont jamais partagés.' : 'Connexion au relais... Si ça dure, ton réseau bloque peut-être les WebSockets.'));
+      el('div', { class: 'who2' }, el('span', { class: 'pav', style: '--pc:var(--lit)' }, nick()[0].toUpperCase()), el('b', {}, nick() + ' (toi)'), ...L.flatMap(p => [face(p), el('div', {}, el('b', {}, p.name), where(p) && el('p', { class: 'hint' }, 'sur ' + where(p)))])), field('Ton nom', me),
+      el('p', { class: 'hint' }, live.on ? 'Toute personne qui a ce lien peut modifier le projet. Le contenu est chiffré ; tes webhooks et ton bot ne sont jamais partagés.' : 'Connexion au relais... Si ça dure, ton réseau bloque peut-être les WebSockets.'));
   }
   function shareDlg() {
     openDlg('Partager', [el('div', { class: 'item' }, el('h3', {}, live ? 'Vous êtes en direct' : 'Travailler à plusieurs, en direct'), el('div', { class: 'f', id: 'livebox', style: 'gap:14px' })), el('div', { class: 'item' }, el('h3', {}, 'Envoyer une copie'), el('p', { class: 'hint' }, 'Un lien qui ouvre une copie du message. Vos changements restent séparés.'), btn('Copier le lien de la copie', shareLink))]);
     dlg.dataset.k = 'share'; dlg.addEventListener('close', () => { delete dlg.dataset.k; }, { once: true }); paintShare();
   }
-  async function resume() {
-    const l = S.live; if (!l || live) return;
-    let saved = null; try { saved = await idb('readonly', s => s.get('y:' + l.room)); } catch { /* reprise depuis les autres */ } await join(l.room, l.key, l.mid, null, saved || undefined); renderPeers();
-  }
+  let waking = null;
+  const resume = () => waking || (waking = (async () => {
+    if (S.oldLive) { delete S.oldLive; save(); toast('Le direct a changé : il partage maintenant tout le projet. Relance-le depuis Partager et renvoie le lien.'); }
+    const l = S.live; if (!l || live) return; let saved = null; try { saved = await idb('readonly', s => s.get('y:' + l.room)); } catch { /* reprise depuis les autres */ } if (S.live && S.live.room === l.room && !live) { await join(l.room, l.key, null, saved || undefined); renderPeers(); }
+  })());
   function joinLink(p) {
-    history.replaceState(null, '', location.pathname + location.search); if (live && live.room === p.room) return; if (live) leave(true);
-    const go = async () => { closeDlg(); toast('Connexion...'); await join(p.room, p.key, C.uid(), null); renderPeers(); const w = live; setTimeout(() => { if (live === w && !w.ready) toast(w.on ? 'Personne n\'est là pour l\'instant. Je me synchronise dès que ton pote rouvre l\'outil.' : 'Le relais ne répond pas. Vérifie ta connexion.'); }, 9000); };
-    openDlg('Rejoindre le message', [el('p', {}, 'Quelqu\'un t\'invite à modifier un message Discord avec lui, en direct.'), field('Ton nom', input(S.prefs.nick || '', v => { S.prefs.nick = v.slice(0, 24); save(); }, { maxlength: 24, placeholder: 'Ton prénom ou ton pseudo', onkeydown: e => e.key === 'Enter' && go() }))], btn('Rejoindre', go, 'go'));
+    history.replaceState(null, '', location.pathname + location.search); if (S.live && S.live.room === p.room) return resume(); // déjà dedans : pas de deuxième entrée
+    const go = async () => {
+      closeDlg(); await resume(); if (live) leave(true); toast('Connexion...');
+      S.live = { v: 2, room: p.room, key: p.key, fresh: true, mine: S.msgs.map(m => m.id), back: JSON.parse(JSON.stringify({ ...Object.fromEntries(KEEP.map(k => [k, S[k]])), guild: S.prefs.guild || '' })) };
+      await join(p.room, p.key, null); renderPeers(); const w = live; setTimeout(() => { if (live === w && !w.ready) toast(w.on ? 'Personne n\'est là pour l\'instant. Je me synchronise dès que ton pote rouvre l\'outil.' : 'Le relais ne répond pas. Vérifie ta connexion.'); }, 9000);
+    };
+    openDlg('Rejoindre le projet', [el('p', {}, 'Quelqu\'un t\'invite à travailler avec lui en direct sur ses messages Discord. Tes brouillons à toi restent dans ton navigateur, il ne les voit pas.'), field('Ton nom', input(S.prefs.nick || '', v => { S.prefs.nick = v.slice(0, 24); save(); }, { maxlength: 24, placeholder: 'Ton prénom ou ton pseudo', onkeydown: e => e.key === 'Enter' && go() }))], btn('Rejoindre', go, 'go'));
     dlg.querySelector('.f input, input').focus();
   }
 
@@ -1013,7 +1060,7 @@
     if (e.key === 'Escape') { if (panel) setPanel(null); else if (sel) { const id = sel; select(null); const n = document.querySelector(`.blk[data-id="${id}"]`); if (n && n.tabIndex === 0) n.focus({ preventScroll: true }); } }
   });
   const kit = {
-    C, el, btn, ib, seg, field, input, check, svg, pic, toast, openDlg, dlg, edit, travel, stack: () => inLive() ? { u: Array(live.undos), r: Array(live.redos) } : stack(), files, storeFile, decode, pickFile, need, emojiGrid, download, renderAll, draw: drawMedia, onFont: null,
+    C, el, btn, ib, seg, field, input, check, svg, pic, toast, openDlg, dlg, edit, travel, stack: () => inLive() ? { u: Array(live.undos(msg().id)), r: Array(live.redos(msg().id)) } : stack(), files, storeFile, decode, pickFile, need, emojiGrid, download, renderAll, draw: drawMedia, onFont: null,
     tones: (m, c) => Banner.tones(m, c, image), colors: brandColors, brandLogo: () => image(S.brand.logo) ? S.brand.logo : '', quiet: v => { quiet = v; },
     spread: L => { closeDlg(); bulk(() => S.msgs.forEach(m => { for (const x of C.medias(m)) if (x.m.kind === 'banner') studio.wear(x.m, L); }), 'Style appliqué à toutes tes bannières.'); },
   };
@@ -1023,6 +1070,7 @@
   S = load();
   if (!S.msgs.length) { S.msgs = ['fonctionnement', 'boutiques', 'gratuite', 'ticket', 'regles', 'parrainage'].map(k => Templates.find(t => t.key === k).build()); S.cur = S.msgs[0].id; }
   if (!S.cur) S.cur = S.msgs[0].id;
+  if (!S.prefs.me) S.prefs.me = C.uid().slice(0, 24);
   settle(); // répare les boutons enregistrés avant que le serveur soit connu
   theme.children[['dark', 'ash', 'light'].indexOf(S.prefs.theme)].setAttribute('aria-pressed', 'true'); width.children[+S.prefs.phone].setAttribute('aria-pressed', 'true');
   renderAll(); setPanel(null); save();

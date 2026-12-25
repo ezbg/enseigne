@@ -337,3 +337,6 @@ details[open]>:not(summary){margin-bottom:12px}
 
 .icon .mini{width:26px;height:26px;object-fit:contain;background:#fff;border-radius:6px;padding:2px}
 a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.pav{border:0;padding:0;min-height:0}button.pav{cursor:pointer}.peers button.pav{position:relative}.peers button.pav::after{content:'';position:absolute;inset:-6px}
+.msgs li.sep{display:block;padding:14px 10px 4px;color:var(--soft);font-size:.75rem;font-weight:600}.msgs li.sep:hover{background:none}
+.msgs .pick:has(.here){grid-template-columns:5px minmax(0,1fr) auto}.here{display:flex;padding-left:5px}.msgs .here i{width:20px;height:20px;border-radius:50%;background:var(--pc)!important;color:#15161a;display:grid!important;place-items:center;font:800 .6875rem/1 Archivo,sans-serif;margin-left:-5px;box-shadow:0 0 0 2px var(--shelf)}

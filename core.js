@@ -70,7 +70,7 @@
       id: str(m.id, 40) || uid(), name: str(m.name, 80) || 'Sans nom', channel: str(m.channel, 100), dest: str(m.dest, 60),
       who: { name: str(who.name, 120), avatar: str(who.avatar, 2000) }, silent: !!m.silent, ping: !!m.ping,
       sent: arr(m.sent).filter(s => s && /^\d{15,22}$/.test(s.id) && s.dest).map(s => ({ id: s.id, dest: str(s.dest, 60), channel: str(s.channel, 24), guild: str(s.guild, 24), at: +s.at || 0, ...(s.legacy ? { legacy: true } : {}) })),
-      updated: +m.updated || Date.now(), ...(m.raw ? { raw: true } : {}), blocks: m.blocks.map((seen => b => cleanBlock(b, false, seen))(new Set())).filter(Boolean),
+      updated: +m.updated || Date.now(), ...(m.raw ? { raw: true } : {}), ...(m.pub && +m.pub.at ? { pub: { at: +m.pub.at, by: str(m.pub.by, 24) } } : {}), blocks: m.blocks.map((seen => b => cleanBlock(b, false, seen))(new Set())).filter(Boolean),
     };
   }
 
