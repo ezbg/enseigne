@@ -33,7 +33,7 @@
   const SWATCHES = ['#5865f2', '#3e9bff', '#12a594', '#30a46c', '#a3c93a', '#f5a524', '#f76b15', '#e5484d', '#d6409f', '#8e4ec6', '#dfe0e2'];
   const NAMES = ['Bleu Discord', 'Azur', 'Turquoise', 'Vert', 'Citron', 'Ambre', 'Orange', 'Rouge', 'Rose', 'Violet', 'Blanc'];
   const KIND = { card: 'Carte', text: 'Texte', section: 'Texte avec image ou bouton', gallery: 'Image', sep: 'Séparateur', buttons: 'Boutons' };
-  const MOTIF = { faisceau: 'Faisceau', relief: 'Relief', trame: 'Trame', echo: 'Écho', nu: 'Uni' };
+  const MOTIF = { faisceau: 'Faisceau', relief: 'Relief', trame: 'Trame', echo: 'Écho', degrade: 'Dégradé', nu: 'Uni', photo: 'Ta photo' };
 
   /* ---------- état et sauvegarde ---------- */
   let S, sel = null, storageOk = true, botToken = '', botInfo = null, lastJSON = '';
@@ -65,14 +65,18 @@
   const idb = async (mode, fn) => { const d = await db(); try { return await new Promise((ok, no) => { const t = d.transaction('img', mode), q = fn(t.objectStore('img')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } };
   async function loadFiles() {
     try {
-      const refs = new Set(S.msgs.flatMap(m => [...C.medias(m)].filter(x => x.m.kind === 'file').map(x => x.m.ref)));
+      const refs = new Set(S.msgs.flatMap(m => [...C.refs(m)].map(x => x.ref)));
       for (const k of await idb('readonly', s => s.getAllKeys())) {
         if (!refs.has(k)) { if (!files.has(k)) await idb('readwrite', s => s.delete(k)); continue; }
         if (files.has(k)) continue;
         const blob = await idb('readonly', s => s.get(k)); if (blob) files.set(k, { blob, url: URL.createObjectURL(blob) });
       }
+      for (const m of S.msgs) for (const x of C.refs(m)) if (x.k === 'photo') await decode(x.ref);
     } catch { /* sans base locale, les images restent valables jusqu'à la fermeture */ }
   }
+  // Une photo de fond doit être décodée d'avance : le dessin de la bannière est immédiat.
+  async function decode(ref) { const f = files.get(ref); if (f && !f.img) f.img = await createImageBitmap(f.blob); }
+  const drawBanner = (m, color, bare) => Banner.draw(m, color, bare, m.photo && (files.get(m.photo) || {}).img);
   async function storeFile(blob, name) {
     if (!/^image\/(png|jpeg|gif|webp)$/.test(blob.type)) throw new Error(`« ${name} » n'est pas une image PNG, JPG, GIF ou WebP.`);
     if (blob.size > C.LIM.file) throw new Error(`« ${name} » pèse ${(blob.size / 1048576).toFixed(1)} Mo. Discord s'arrête à 20 Mo.`);
@@ -100,14 +104,14 @@
   /* ---------- aperçu ---------- */
   const bcache = new Map();
   function bannerURL(m, color) {
-    const k = JSON.stringify([m.title, m.sub, m.motif, color]);
-    if (!bcache.has(k)) { if (bcache.size > 60) bcache.delete(bcache.keys().next().value); bcache.set(k, Banner.draw(m, color).toDataURL('image/jpeg', .9)); }
+    const k = JSON.stringify([{ ...m, alt: 0, spoiler: 0 }, color, !!(files.get(m.photo) || {}).img]);
+    if (!bcache.has(k)) { if (bcache.size > 60) bcache.delete(bcache.keys().next().value); bcache.set(k, drawBanner(m, color).toDataURL('image/jpeg', .9)); }
     return bcache.get(k);
   }
   const ctx = () => ({ book: S.book });
   const ph = t => `<span class="d-ph">${t}</span>`;
   function mediaHTML(m, color) {
-    if (m.kind === 'banner') return `<img src="${bannerURL(m, color)}" width="1200" height="360" alt="${C.esc(m.alt || m.title)}" draggable="false">`;
+    if (m.kind === 'banner') return `<img src="${bannerURL(m, color)}" width="1200" height="${Banner.height(m.size)}" alt="${C.esc(m.alt || m.title)}" draggable="false">`;
     const src = m.kind === 'file' ? (files.get(m.ref) || {}).url : C.okUrl(m.url) ? m.url.trim() : '';
     return src ? `<img src="${C.esc(src)}" alt="${C.esc(m.alt)}" draggable="false" referrerpolicy="no-referrer">` : ph(m.kind === 'file' ? 'Image à ajouter de nouveau' : m.url.trim() ? 'Lien incomplet' : 'Image à choisir');
   }
@@ -380,11 +384,31 @@
       const up = (k, v, tag) => edit(() => { get()[k] = v; }, tag);
       kids.push(seg('Source de l\'image', [['banner', 'Bannière'], ['file', 'Fichier'], ['url', 'Lien']], m.kind, k => { if (k === m.kind) return; const base = { alt: m.alt, spoiler: m.spoiler }; if (k === 'file') { pickFile(f => { edit(() => set({ ...f, ...base })); draw(); }); draw(); return; } edit(() => set(k === 'banner' ? { ...C.banner(msg().name.slice(0, 40)), ...base } : { ...C.link(), ...base })); draw(); }));
       if (m.kind === 'banner') {
-        const mot = el('div', { class: 'motifs', role: 'group', 'aria-label': 'Style de la bannière' });
-        const prev = () => mot.replaceChildren(...C.MOTIFS.map(k => { const b = el('button', { type: 'button', 'aria-label': MOTIF[k], title: MOTIF[k], 'aria-pressed': String(get().motif === k), onclick: () => { up('motif', k); prev(); mot.children[C.MOTIFS.indexOf(k)].focus(); } }); const c = Banner.draw({ ...get(), motif: k }, color(), true), s = document.createElement('canvas'); s.width = 150; s.height = 94; s.getContext('2d').drawImage(c, 625, 0, 575, 360, 0, 0, 150, 94); b.append(s); return b; }));
+        const mot = el('div', { class: 'motifs', role: 'group', 'aria-label': 'Fond de la bannière' }), i = C.MOTIFS;
+        const photo = () => pickFile(async f => { try { await decode(f.ref); } catch { return toast('Cette image est illisible.'); } edit(() => Object.assign(get(), { motif: 'photo', photo: f.ref })); draw(); });
+        const prev = () => mot.replaceChildren(...i.map(k => {
+          const b = el('button', { type: 'button', 'aria-label': MOTIF[k], title: MOTIF[k], 'aria-pressed': String(get().motif === k), onclick: () => { if (k === 'photo' && !get().photo) return photo(); up('motif', k); draw(); box.querySelectorAll('.motifs button')[i.indexOf(k)].focus(); } });
+          if (k === 'photo' && !get().photo) { b.className = 'add'; b.innerHTML = pic('image') + 'Photo'; return b; }
+          const c = drawBanner({ ...get(), motif: k, size: 'm', align: 'left' }, color(), true), s = document.createElement('canvas'); s.width = 150; s.height = 94; s.getContext('2d').drawImage(c, k === 'photo' || k === 'degrade' ? 312 : 625, 0, 575, 360, 0, 0, 150, 94); b.append(s); return b;
+        }));
         let t; const later = () => { clearTimeout(t); t = setTimeout(prev, 300); };
+        // Chaque couleur est automatique tant qu'on n'y touche pas.
+        const syncs = [], tint = (key, label) => {
+          const back = btn('Auto', () => { up(key, null); recolor(); prev(); }), pick = el('input', { type: 'color', 'aria-label': label, oninput: e => { up(key, e.target.value, 'b' + key); recolor(); later(); } });
+          syncs.push(tones => { const v = get()[key]; if (document.activeElement !== pick || !v) pick.value = v || tones[key]; back.disabled = !v; back.textContent = v ? 'Remettre auto' : 'Auto'; });
+          return el('div', { class: 'tint' }, el('label', {}, pick, el('span', {}, label)), back);
+        };
+        const recolor = () => { const t = Banner.tones(get(), color(), (files.get(get().photo) || {}).img); syncs.forEach(f => f(t)); }, shows = { bg: m.motif !== 'photo', accent: !['photo', 'nu'].includes(m.motif) };
         prev();
-        kids.push(field('Titre', input(m.title, v => { up('title', v, 'bt'); later(); }, { maxlength: 80 })), field('Sous-titre', input(m.sub, v => { up('sub', v, 'bs'); later(); }, { maxlength: 120, placeholder: 'Facultatif' })), el('div', { class: 'f' }, el('span', {}, 'Style'), mot, el('p', { class: 'hint' }, 'La bannière prend la couleur de la carte.')), btn('Télécharger la bannière', () => Banner.draw(get(), color()).toBlob(b => download(b, 'banniere.png'))));
+        kids.push(field('Titre', input(m.title, v => { up('title', v, 'bt'); later(); }, { maxlength: 80 })), field('Sous-titre', input(m.sub, v => { up('sub', v, 'bs'); later(); }, { maxlength: 120, placeholder: 'Facultatif' })),
+          el('div', { class: 'f' }, el('span', {}, 'Fond'), mot, m.motif === 'photo' && btn('Changer la photo', photo)),
+          m.motif === 'photo' && field('Assombrir la photo', el('input', { type: 'range', min: 0, max: 90, value: m.dim, oninput: e => up('dim', +e.target.value, 'bd') })),
+          el('div', { class: 'f' }, el('span', {}, 'Couleurs'), shows.bg && tint('bg', 'Fond'), shows.accent && tint('accent', m.motif === 'degrade' ? 'Fin du dégradé' : 'Motif'), tint('ink', 'Texte'), el('p', { class: 'hint' }, 'En auto, la bannière suit la couleur de la carte.')),
+          el('div', { class: 'f' }, el('span', {}, 'Position du texte'), seg('Position du texte', [['left', 'À gauche'], ['center', 'Au centre']], m.align, v => up('align', v))),
+          el('div', { class: 'f' }, el('span', {}, 'Lettres'), seg('Lettres', [['large', 'Larges'], ['normal', 'Normales'], ['serre', 'Serrées']], m.font, v => { up('font', v); prev(); })),
+          el('div', { class: 'f' }, el('span', {}, 'Hauteur'), seg('Hauteur', [['s', 'Fine'], ['m', 'Moyenne'], ['l', 'Grande']], m.size, v => up('size', v))),
+          btn('Télécharger la bannière', () => drawBanner(get(), color()).toBlob(b => download(b, 'banniere.png'))));
+        recolor();
       } else if (m.kind === 'file') {
         const f = files.get(m.ref); kids.push(el('button', { type: 'button', class: 'drop', onclick: () => pickFile(n => { edit(() => set({ ...n, alt: get().alt, spoiler: get().spoiler })); draw(); }) }, f ? `${m.name} (${Math.max(1, Math.round(f.blob.size / 1024))} Ko). Changer` : 'Ajouter cette image de nouveau'));
       } else kids.push(field("Adresse de l'image", input(m.url, v => up('url', v, 'mu'), { type: 'url', placeholder: 'https://', inputmode: 'url' }), 'Un lien direct vers une image. Google Drive et les pages web ne marchent pas.'));
@@ -494,7 +518,7 @@
   let sending = false, preparing = 0;
   async function publish(d, rec) {
     const m = msg(), t0 = Date.now(), { payload, files: list, paths } = C.toPayload(m), bot = d.kind === 'bot';
-    const blobs = await Promise.all(list.map(f => f.media.kind === 'banner' ? new Promise(ok => Banner.draw(f.media, f.color).toBlob(ok, 'image/png')) : files.get(f.media.ref).blob));
+    const blobs = await Promise.all(list.map(f => f.media.kind === 'banner' ? new Promise(ok => drawBanner(f.media, f.color).toBlob(ok, 'image/png')) : files.get(f.media.ref).blob));
     if (!rec && !bot) Object.assign(payload, C.identity(m));
     if (rec) { payload.flags = 32768; if (!blobs.length) payload.attachments = []; if (rec.legacy) { payload.content = null; payload.embeds = []; } }
     let opt = { json: payload };
@@ -573,12 +597,12 @@
   function codeDlg() {
     const m = msg(), L = C.toPayload(m).files, stops = C.validate(m, { bot: true, hasFile: r => files.has(r) }).filter(i => i.level === 'stop'), get = { js: () => C.toJS(m), py: () => C.toPy(m), json: () => JSON.stringify(C.toPayload(m).payload, null, 2) }; let k = S.prefs.lang || 'js';
     const pre = el('pre', { class: 'codebox', tabindex: 0, 'aria-label': 'Code' }), draw = () => pre.textContent = get[k](); draw();
-    openDlg('Code du bot', [el('p', { class: 'hint' }, 'Le message exact, prêt à coller dans le code de ton bot.'), stops.length ? el('div', { class: 'note bad' }, el('b', {}, 'Ce message n\'est pas prêt.'), el('span', {}, stops[0].text)) : null, seg('Langage', [['js', 'discord.js'], ['py', 'discord.py'], ['json', 'JSON']], k, v => { k = S.prefs.lang = v; save(); draw(); }), pre, L.length ? el('div', { class: 'note' }, el('b', {}, `${L.length} image${L.length > 1 ? 's' : ''} à mettre dans un dossier images`), el('div', { class: 'chips' }, L.map(f => btn(f.name, () => f.media.kind === 'banner' ? Banner.draw(f.media, f.color).toBlob(b => download(b, f.name)) : files.has(f.media.ref) ? download(files.get(f.media.ref).blob, f.name) : toast('Cette image n\'est plus dans ce navigateur.'))))) : null], btn('Copier le code', () => copy(get[k](), 'Code copié.'), 'go'));
+    openDlg('Code du bot', [el('p', { class: 'hint' }, 'Le message exact, prêt à coller dans le code de ton bot.'), stops.length ? el('div', { class: 'note bad' }, el('b', {}, 'Ce message n\'est pas prêt.'), el('span', {}, stops[0].text)) : null, seg('Langage', [['js', 'discord.js'], ['py', 'discord.py'], ['json', 'JSON']], k, v => { k = S.prefs.lang = v; save(); draw(); }), pre, L.length ? el('div', { class: 'note' }, el('b', {}, `${L.length} image${L.length > 1 ? 's' : ''} à mettre dans un dossier images`), el('div', { class: 'chips' }, L.map(f => btn(f.name, () => f.media.kind === 'banner' ? drawBanner(f.media, f.color).toBlob(b => download(b, f.name)) : files.has(f.media.ref) ? download(files.get(f.media.ref).blob, f.name) : toast('Cette image n\'est plus dans ce navigateur.'))))) : null], btn('Copier le code', () => copy(get[k](), 'Code copié.'), 'go'));
   }
   const b64 = u8 => btoa(Array.from(u8, c => String.fromCharCode(c)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const pipe = async (data, s) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(s)).arrayBuffer());
   async function shareLink() {
-    const m = JSON.parse(JSON.stringify(msg())); delete m.sent; delete m.id; const lost = [...C.medias(m)].filter(x => x.m.kind === 'file'); lost.forEach(x => { x.m.kind = 'url'; x.m.url = ''; });
+    const m = JSON.parse(JSON.stringify(msg())); delete m.sent; delete m.id; const lost = [...C.refs(m)]; lost.forEach(x => { if (x.k === 'photo') x.m.photo = ''; else { x.m.kind = 'url'; x.m.url = ''; } });
     const url = location.href.split('#')[0] + '#m=' + b64(await pipe(JSON.stringify(m), new CompressionStream('deflate-raw')));
     copy(url, lost.length ? `Lien copié, sans ${lost.length > 1 ? 'les images' : "l'image"} de ton PC.` : 'Lien copié. Il ouvre une copie du message.');
   }
@@ -587,13 +611,13 @@
     try { const u = Uint8Array.from(atob(h[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); const m = C.cleanMessage(JSON.parse(new TextDecoder().decode(await pipe(u, new DecompressionStream('deflate-raw'))))); if (!m) throw 0; m.id = C.uid(); m.sent = []; S.msgs.unshift(m); S.cur = m.id; sel = null; save(); renderAll(); toast('Message reçu, ajouté à ta liste.'); } catch { toast('Ce lien de partage est incomplet.'); }
   }
   async function backup() {
-    const images = {}; for (const m of S.msgs) for (const x of C.medias(m)) if (x.m.kind === 'file' && files.has(x.m.ref) && !images[x.m.ref]) images[x.m.ref] = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(files.get(x.m.ref).blob); });
+    const images = {}; for (const m of S.msgs) for (const x of C.refs(m)) if (files.has(x.ref) && !images[x.ref]) images[x.ref] = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(files.get(x.ref).blob); });
     download(new Blob([JSON.stringify({ app: 'enseigne', messages: S.msgs, images })], { type: 'application/json' }), 'enseigne-messages.json'); toast('Messages et images enregistrés. Les webhooks restent ici.');
   }
   async function take(text) {
     const r = C.fromJSON(text); const map = {};
     for (const [k, v] of Object.entries(r.images)) if (/^data:image\/(png|jpeg|gif|webp);base64,/.test(v)) try { map[k] = (await storeFile(await (await fetch(v)).blob(), 'image')).ref; } catch { /* image illisible : signalée dans le message */ }
-    for (const m of r.messages) for (const x of C.medias(m)) if (x.m.kind === 'file') x.m.ref = map[x.m.ref] || x.m.ref;
+    for (const m of r.messages) for (const x of C.refs(m)) { x.m[x.k] = map[x.ref] || x.ref; if (x.k === 'photo') await decode(x.m.photo).catch(() => {}); }
     adopt(r); return r;
   }
   function adopt(r) { S.msgs.unshift(...r.messages); S.cur = r.messages[0].id; sel = null; save(); closeDlg(); renderAll(); setPanel(null); toast(r.notes.length ? r.notes.join(' ') : r.messages.length > 1 ? `${r.messages.length} messages importés.` : 'Message importé.'); }

@@ -21,7 +21,7 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 | | |
 |---|---|
 | **Tu cliques sur le message** | Pas de formulaire à remplir en devinant le résultat. Le bloc cliqué s'ouvre, le reste se déplace à la souris. |
-| **Des bannières sans Photoshop** | Tape un titre, choisis un style : la bannière se dessine dans la couleur de la carte et part avec le message. |
+| **Des bannières sans Photoshop** | Tape un titre, choisis un fond parmi 7 (motif, dégradé, uni ou ta photo), les couleurs, les lettres et la hauteur. Elle se dessine en direct et part avec le message. |
 | **Sept modèles prêts** | Règles, fonctionnement, parrainage, bienvenue, annonce, boutiques, FAQ. Ce que toi seul connais est encadré en jaune. |
 | **Un contrôle avant l'envoi** | Lien oublié, texte trop long, salon pas cliquable, emoji qui ne passera pas : c'est dit avant, avec un clic pour y aller. |
 | **Modifier après publication** | Change tes règles un mois plus tard : le même message se met à jour, sans repost. |

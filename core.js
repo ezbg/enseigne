@@ -7,14 +7,16 @@
 
   const LIM = { text: 4000, comps: 40, gallery: 10, buttons: 5, label: 80, url: 512, alt: 1024, name: 80, file: 20 * 1024 * 1024 };
   const V2 = 32768, SILENT = 4096;
-  const MOTIFS = ['faisceau', 'relief', 'trame', 'echo', 'nu'];
+  const MOTIFS = ['faisceau', 'relief', 'trame', 'echo', 'degrade', 'nu', 'photo'];
+  // bg, accent et ink à null : couleur automatique, tirée de la carte.
+  const LOOK = { bg: null, accent: null, ink: null, align: 'left', font: 'large', size: 'm', photo: '', dim: 45 };
   let n = 0;
   const uid = () => Date.now().toString(36) + (n++).toString(36) + Math.random().toString(36).slice(2, 6);
 
   /* ---------- modèle ---------- */
   const str = (v, max = 20000) => (typeof v === 'string' ? v : v == null || typeof v === 'object' ? '' : String(v)).slice(0, max);
   const hex = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : null;
-  const banner = (title, sub = '', motif = 'faisceau') => ({ kind: 'banner', title, sub, motif, alt: '', spoiler: false });
+  const banner = (title, sub = '', motif = 'faisceau') => ({ kind: 'banner', title, sub, motif, ...LOOK, alt: '', spoiler: false });
   const link = (url = '') => ({ kind: 'url', url, alt: '', spoiler: false });
 
   const make = {
@@ -31,7 +33,7 @@
   const cleanMedia = m => {
     m = m && typeof m === 'object' ? m : {};
     const base = { alt: str(m.alt, LIM.alt), spoiler: !!m.spoiler };
-    if (m.kind === 'banner') return { kind: 'banner', title: str(m.title, 80), sub: str(m.sub, 120), motif: MOTIFS.includes(m.motif) ? m.motif : 'faisceau', ...base };
+    if (m.kind === 'banner') return { kind: 'banner', title: str(m.title, 80), sub: str(m.sub, 120), motif: MOTIFS.includes(m.motif) ? m.motif : 'faisceau', bg: hex(m.bg), accent: hex(m.accent), ink: hex(m.ink), align: m.align === 'center' ? 'center' : 'left', font: ['large', 'normal', 'serre'].includes(m.font) ? m.font : 'large', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', photo: str(m.photo, 60), dim: m.dim >= 0 && m.dim <= 90 ? Math.round(m.dim) : LOOK.dim, ...base };
     if (m.kind === 'file') return { kind: 'file', ref: str(m.ref, 60), name: str(m.name, 120) || 'image.png', ...base };
     return { kind: 'url', url: str(m.url, 4000), ...base };
   };
@@ -66,6 +68,9 @@
   function* walk(msg) { for (const b of msg.blocks) { yield { b, list: msg.blocks, card: null }; if (b.type === 'card') for (const c of b.items) yield { b: c, list: b.items, card: b }; } }
   const find = (msg, id) => { for (const x of walk(msg)) if (x.b.id === id) return x; return null; };
   function* medias(msg) { for (const { b, card } of walk(msg)) { if (b.type === 'gallery') for (const m of b.items) yield { m, b, card }; if (b.type === 'section' && b.side === 'image') yield { m: b.image, b, card }; } }
+
+  // Chaque image gardée dans le navigateur : fichier envoyé tel quel, ou photo de fond d'une bannière.
+  function* refs(msg) { for (const { m } of medias(msg)) { const k = m.kind === 'file' ? 'ref' : m.kind === 'banner' && m.photo ? 'photo' : ''; if (k) yield { m, k, ref: m[k] }; } }
 
   /* ---------- vers Discord ---------- */
   function parseEmoji(e) {
@@ -159,7 +164,9 @@
       else if (m.kind === 'url' && !okUrl(m.url)) add('stop', "Une adresse d'image n'est pas un lien https valide.", id);
       if (m.kind === 'file' && opt.hasFile && !opt.hasFile(m.ref)) add('stop', `L'image « ${m.name} » n'est plus dans ce navigateur. Ajoute-la de nouveau.`, id);
       if (m.kind === 'banner') {
-        if (!m.title.trim()) add('warn', "Une bannière n'a pas de titre.", id);
+        if (!m.title.trim() && m.motif !== 'photo') add('warn', "Une bannière n'a pas de titre.", id);
+        if (m.motif === 'photo' && !m.photo) add('stop', 'Choisis la photo de fond de la bannière.', id);
+        else if (m.motif === 'photo' && opt.hasFile && !opt.hasFile(m.photo)) add('stop', "La photo de fond d'une bannière n'est plus dans ce navigateur. Ajoute-la de nouveau.", id);
         for (const x of (m.title + ' ' + m.sub).matchAll(HOLE)) (holes[id] = holes[id] || []).push(x[1]);
       }
     };
@@ -410,5 +417,5 @@
     return { text: `Discord a répondu : ${(body && body.message) || 'erreur ' + status}` };
   }
 
-  return { LIM, MOTIFS, make, banner, link, uid, cleanMessage, walk, find, medias, toPayload, identity, count, split, validate, markdown, esc, emojiImg, customImg, parseEmoji, fromJSON, toJS, toPy, parseWebhook, parseLink, explain, okUrl, when, hex, HOLE, SHORT };
+  return { LIM, MOTIFS, make, banner, link, uid, cleanMessage, walk, find, medias, refs, toPayload, identity, count, split, validate, markdown, esc, emojiImg, customImg, parseEmoji, fromJSON, toJS, toPy, parseWebhook, parseLink, explain, okUrl, when, hex, HOLE, SHORT };
 });
