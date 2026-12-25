@@ -56,7 +56,7 @@
       case 'text': return { id, type: 'text', md: str(b.md) };
       case 'section': return { id, type: 'section', md: str(b.md), side: b.side === 'button' ? 'button' : 'image', image: cleanMedia(b.image), button: cleanButton(b.button) };
       case 'gallery': return { id, type: 'gallery', items: arr(b.items).slice(0, LIM.gallery).map(cleanMedia) };
-      case 'list': return { id, type: 'list', rows: arr(b.rows).slice(0, 200).map(r => ({ st: STATES.includes(r && r.st) ? r.st : 'ok', name: str(r && r.name, 100), deal: str(r && r.deal, 200), icon: str(r && r.icon, 16), ...(r && r.pic ? { pic: str(r.pic, 40) } : {}) })), view: one(b.view, ['texte', 'image'], 'texte'), style: one(b.style, ['pastilles', 'emojis', 'simple'], 'pastilles'), look: b.look && typeof b.look === 'object' ? { bg: hex(b.look.bg), accent: hex(b.look.accent), ink: hex(b.look.ink), font: one(b.look.font, FONTS, 'normal') } : {} };
+      case 'list': return { id, type: 'list', rows: arr(b.rows).slice(0, 200).map(r => ({ st: STATES.includes(r && r.st) ? r.st : 'ok', name: str(r && r.name, 100), deal: str(r && r.deal, 200), icon: str(r && r.icon, 16), ...(r && r.pic ? { pic: str(r.pic, 40) } : {}) })), view: one(b.view, ['texte', 'image'], 'texte'), style: one(b.style, ['pastilles', 'emojis', 'simple'], 'pastilles'), look: b.look && typeof b.look === 'object' ? { bg: hex(b.look.bg), accent: hex(b.look.accent), ink: hex(b.look.ink), font: one(b.look.font, FONTS, 'normal'), ...(b.look.layout === 'vitrine' ? { layout: 'vitrine' } : {}) } : {} };
       case 'sep': return { id, type: 'sep', line: b.line !== false, big: !!b.big };
       case 'buttons': return { id, type: 'buttons', items: arr(b.items).slice(0, LIM.buttons).map(cleanButton) };
     }

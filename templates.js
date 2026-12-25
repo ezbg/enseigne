@@ -38,10 +38,10 @@
         text("-# Les réductions peuvent changer : le prix donné dans ton ticket fait foi."),
       ]),
     ]),
-    T('top', 'Top boutiques', '🔥・top-boutiques', 'Seize boutiques que les 15 à 25 ans connaissent, en grandes tuiles', () => [
+    T('top', 'Top boutiques', '🔥・top-boutiques', 'Treize boutiques que les 15 à 25 ans connaissent, en grandes tuiles', () => [
       card('#ff3d81', [
         gallery([B('Top boutiques', 'Vos marques préférées', 'faisceau', { size: 'l', bg: '#2a0a3d', bg2: '#ff3d81', accent: '#ff3d81', ink: '#ffffff', round: 30, font: 'affiche', upper: true, tsize: 104, fx: 'ombre', stickers: [st('👟', 1035, 190, 215, -12), st('🎧', 1105, 400, 124, 12), st('🔥', 890, 410, 100, -8)] })]),
-        Object.assign(list(), { view: 'image', look: { bg: '#1c0a29', accent: '#ff3d81', ink: null, font: 'normal' }, rows: 'Nike 👟|Adidas ⚽|JD Sports 🧢|Amazon 📦|Zara 👗|H&M 👕|Zalando 🛍️|Ralph Lauren 🧥|Apple 📱|Back Market ♻️|Dyson 💨|Dreame 🧹|Sephora 💄|Pandora 💍|Shein 👜|Lego 🧱'.split('|').map(r => { const k = r.lastIndexOf(' '); return { st: 'ok', name: r.slice(0, k), deal: '', icon: r.slice(k + 1) }; }) }),
+        Object.assign(list(), { view: 'image', look: { bg: '#160a20', accent: '#ff3d81', ink: null, font: 'normal', layout: 'vitrine' }, rows: 'Amazon 📦|Nike 👟|Adidas ⚽|JD Sports 🧢|Zara 👗|H&M 👕|Zalando 🛍️|Ralph Lauren 🧥|Apple 📱|Back Market ♻️|Dreame 🧹|Sephora 💄|Pandora 💍'.split('|').map(r => { const k = r.lastIndexOf(' '); return { st: 'ok', name: r.slice(0, k), deal: '', icon: r.slice(k + 1) }; }) }),
         text("### Il y en a bien d'autres, ne vous inquiétez pas\nVotre boutique n'est pas dans la liste ? Demandez-la en ticket."),
         buttons([button('Ouvrir un ticket', '[[salon tickets]]', '🎫'), button('Comment ça marche', '[[salon comment ça marche]]', '📖')]),
         text("-# Serveur indépendant, sans lien avec les marques citées."),

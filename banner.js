@@ -198,7 +198,58 @@
   }
 
   /* Mur de boutiques : une tuile par boutique, dessinée depuis la liste. */
+  /* Un logo se pose bien si on sait ce qu'il est : ses marges sont coupées, et sa plaque dépend de lui.
+     Fond plein : la plaque prend sa couleur. Transparent et clair : posé direct sur le sombre. Transparent et foncé : plaque blanche. */
+  const studied = new WeakMap();
+  function study(im) {
+    if (studied.has(im)) return studied.get(im);
+    const k = Math.min(1, 700 / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * k)), h = Math.max(1, Math.round(im.height * k)), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data;
+    const px = (x, y) => { const o = (y * w + x) * 4; return [d[o], d[o + 1], d[o + 2], d[o + 3]]; }, far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+    const C4 = [px(0, 0), px(w - 1, 0), px(0, h - 1), px(w - 1, h - 1)], solid = C4.every(c => c[3] > 240 && far(c, C4[0]) < 40), clear = C4.filter(c => c[3] < 30).length > 1;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1, sum = 0, n = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = px(x, y); if (c[3] < 40 || solid && far(c, C4[0]) < 36) continue; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; sum += (c[0] * .3 + c[1] * .59 + c[2] * .11) / 255; n++; }
+    if (x1 < 0) { x0 = y0 = 0; x1 = w - 1; y1 = h - 1; }
+    const hx = c => '#' + c.slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join('');
+    const r = { cv, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, bg: solid ? hx(C4[0]) : null, clear, light: n ? sum / n > .72 : false, photo: !solid && !clear }; studied.set(im, r); return r;
+  }
+  function mark(g, im, u, v, w, h, q, pad, dark) {
+    const s = study(im), bare = s.clear && s.light && dark, fill = s.bg || (s.clear && s.light ? '#17181c' : '#ffffff');
+    if (!bare) { g.fillStyle = fill; g.beginPath(); g.roundRect(u, v, w, h, q); g.fill(); }
+    const m = bare ? 0 : s.photo ? 0 : Math.min(w, h) * pad, k = Math.min((w - m) / s.w, (h - m) / s.h), a = s.w * k, b = s.h * k;
+    g.save(); g.beginPath(); g.roundRect(u, v, w, h, q); g.clip(); g.imageSmoothingQuality = 'high';
+    if (k > 1 || im.width > s.cv.width) { const z = im.width / s.cv.width; g.drawImage(im, s.x * z, s.y * z, s.w * z, s.h * z, u + (w - a) / 2, v + (h - b) / 2, a, b); } else g.drawImage(s.cv, s.x, s.y, s.w, s.h, u + (w - a) / 2, v + (h - b) / 2, a, b);
+    g.restore();
+  }
+  const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+  /* La vitrine : la première boutique en grand, les autres autour, le logo d'abord. */
+  function windows(spec, color, image) {
+    const all = spec.rows.filter(r => r.st !== 'head'), L = all.slice(0, all.length > 17 ? 16 : 17), more = all.length - L.length, n = L.length + !!more, cols = n < 4 ? 2 : n < 5 ? 3 : 4, G = 16, P = 24, tw = (W - P * 2 - G * (cols - 1)) / cols;
+    const cells = [], full = new Set(); const put = (o, a, b) => { for (let r = 0; ; r++) for (let c = 0; c + a <= cols; c++) { let ok = true; for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) if (full.has((r + j) * cols + c + i)) ok = false; if (!ok) continue; for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) full.add((r + j) * cols + c + i); cells.push({ ...o, c, r, a, b }); return; } };
+    L.forEach((r, i) => i ? put({ s: r }, 1, 1) : put({ s: r, big: true }, 2, cols === 2 ? 1 : 2)); if (more) put({ more }, 1, 1);
+    const rowsN = Math.max(...cells.map(c => c.r + c.b)), end = cells[cells.length - 1]; if (!end.big) while (end.c + end.a < cols && !full.has(end.r * cols + end.c + end.a)) end.a++;
+    const th = Math.min([0, 0, 380, 270, 244][cols], Math.floor((880 - P * 2 - (rowsN - 1) * G) / rowsN)); // Discord coupe une image plus haute
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = P * 2 + rowsN * th + (rowsN - 1) * G; const x = cv.getContext('2d'), acc = spec.accent || color || '#8a8b93', A = lch(acc), bg = spec.bg || from(.17, Math.min(A.c * .35, .05), A.h), B = lch(bg), dark = B.l < .62, ink = spec.ink || (dark ? '#ffffff' : from(.18, Math.min(B.c, .04), B.h)), top = dark ? from(B.l + .13, Math.min(B.c * 1.3 + .015, .09), B.h) : from(Math.min(1, B.l + .05), B.c, B.h), low = dark ? from(B.l + .035, B.c, B.h) : from(B.l - .05, B.c, B.h);
+    x.fillStyle = bg; x.fillRect(0, 0, W, cv.height);
+    const fit = (t, f, s, w) => { do x.font = f(s); while (x.measureText(t).width > w && --s > 13); };
+    for (const { s: r, big, more: m, c, r: rr, a: sx, b: sy } of cells) {
+      const u = P + c * (tw + G), v = P + rr * (th + G), w = tw * sx + G * (sx - 1), h = th * sy + G * (sy - 1), q = big ? 34 : 26, off = r && r.st === 'pause';
+      x.globalAlpha = off ? .5 : 1; let g = x.createLinearGradient(u, v, u + w * .3, v + h); g.addColorStop(0, top); g.addColorStop(1, low); x.fillStyle = g; x.beginPath(); x.roundRect(u, v, w, h, q); x.fill();
+      x.save(); x.clip(); g = x.createRadialGradient(u + w * .85, v, 0, u + w * .85, v, w * .8); g.addColorStop(0, acc + '4d'); g.addColorStop(1, acc + '00'); x.fillStyle = g; x.fillRect(u, v, w, h); x.restore();
+      g = x.createLinearGradient(u, v, u + w, v + h); g.addColorStop(0, acc); g.addColorStop(.45, acc + '30'); g.addColorStop(1, acc + '70'); x.strokeStyle = g; x.lineWidth = big ? 4 : 2.5; x.beginPath(); x.roundRect(u, v, w, h, q); x.stroke();
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = ink;
+      if (m) { x.font = css(spec.font, 54); x.fillText(`+ ${m}`, u + w / 2, v + h / 2); continue; }
+      const deal = r.deal.trim() || (off ? 'En pause' : ''), pad = big ? 24 : 12, foot = big ? (deal ? 134 : 88) : deal ? 84 : 54, bw = w - pad * 2, bh = h - pad - foot, im = r.pic && image(r.pic), name = r.name.trim() || '?';
+      if (im) { const s = study(im), lone = s.clear && s.light && dark, ww = sx > 1 && !big ? Math.min(bw, bh * 2.4) : bw; mark(x, im, u + (w - ww) / 2 + (lone ? ww * .1 : 0), v + pad + (lone ? bh * .1 : 0), ww * (lone ? .8 : 1), bh * (lone ? .8 : 1), big ? 26 : 18, .3, dark); }
+      else if (r.icon) { x.font = `${big ? 210 : 100}px ${EMOJI}`; x.fillText(r.icon, u + w / 2, v + pad + bh / 2 + 6); }
+      const ny = im || r.icon ? v + h - foot + (big ? 42 : 26) : v + h / 2 - (deal ? 20 : 0); x.fillStyle = ink; fit(name, s => css(spec.font, s), big ? 58 : 36, w - pad * 2); x.fillText(name, u + w / 2, ny);
+      if (deal) { fit(deal, s => `700 ${s}px Archivo, Arial, sans-serif`, big ? 42 : 29, w - pad * 2); x.fillStyle = off ? ink : dark && A.l < .6 ? from(.74, Math.max(A.c, .08), A.h) : acc; x.fillText(deal, u + w / 2, ny + (big ? 54 : 37)); }
+      if (r.st === 'new') { x.font = '700 20px Archivo, Arial, sans-serif'; const lw = x.measureText('Nouveau').width + 24; x.fillStyle = acc; x.beginPath(); x.roundRect(u + 10, v + 10, lw, 34, 10); x.fill(); x.fillStyle = A.l > .62 ? '#101114' : '#ffffff'; x.fillText('Nouveau', u + 10 + lw / 2, v + 28); }
+    }
+    x.globalAlpha = 1; return cv;
+  }
   function wall(spec, color, image = () => null) {
+    if (spec.layout === 'vitrine') return windows(spec, color, image);
     // Les titres de la liste deviennent des rayons ; au delà de 24 boutiques, une tuile « + N » résume le reste.
     const total = spec.rows.filter(r => r.st !== 'head').length, cap = total > 24 ? 23 : 24, cols = total <= 4 ? 2 : total <= 9 && total !== 8 ? 3 : 4, G = 16, P = 28, HD = 62, plain = spec.rows.every(r => r.st === 'head' || r.st === 'ok' && !r.deal.trim()), tall = plain && spec.rows.some(r => r.icon || r.pic), th = tall ? 196 : plain ? 104 : cols === 2 ? 170 : 148, ny = plain ? .52 : .34, tw = (W - P * 2 - G * (cols - 1)) / cols;
     // Des rayons presque vides font des trous : sous 2,5 boutiques par titre, l'ordre et les icônes suffisent.
@@ -206,8 +257,7 @@
     const put = o => { cells.push({ ...o, u: P + cx * (tw + G), v: cy }); if (++cx === cols) line(); };
     spec.rows.forEach((r, i) => { if (used >= cap) return; if (r.st === 'head') { const nx = spec.rows[i + 1]; if (aisles && nx && nx.st !== 'head' && r.name.trim()) { line(); cells.push({ head: r.name.trim(), u: P, v: cy }); cy += HD; } } else { used++; put({ r }); } });
     if (total > cap) put({ more: total - cap }); line();
-    // Image fournie : posée entière sur une plaque blanche, lisible quelle que soit la couleur du mur.
-    const plate = (g, im, u, v, w, h, q) => { g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(u, v, w, h, q); g.fill(); const k = Math.min((w - q) / im.width, (h - q) / im.height), a = im.width * k, b = im.height * k; g.imageSmoothingQuality = 'high'; g.drawImage(im, u + (w - a) / 2, v + (h - b) / 2, a, b); };
+    const plate = (g, im, u, v, w, h, q) => mark(g, im, u, v, w, h, q, .3);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = Math.max(th, cy - G + P); const x = cv.getContext('2d'), a = spec.accent || color || '#8a8b93', A = lch(a);
     const bg = spec.bg || from(.21, Math.min(A.c * .3, .05), A.h), B = lch(bg), lt = B.l > .62, ink = spec.ink || (lt ? from(.18, Math.min(B.c, .04), B.h) : '#ffffff'), tile = lt ? from(Math.max(0, B.l - .06), B.c, B.h) : from(B.l + .075, B.c, B.h);
     x.fillStyle = bg; x.fillRect(0, 0, W, cv.height);

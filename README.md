@@ -37,6 +37,7 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 | **Une liste de boutiques vivante** | Environ 250 enseignes reconnues, rangées par catégorie. En texte, ou en mur d'images qui se redessine tout seul. |
 | **Plusieurs salons d'un coup** | Réponds une fois aux questions, les messages sortent remplis dans le même style. |
 | **Une image par boutique** | Poser les logos un par un ouvre la recherche, tu copies, Ctrl+V, et la suivante arrive. Avec des fichiers, `nike.png` va tout seul sur Nike. |
+| **Mur en vitrine** | La première boutique en grand, les autres autour. Les marges des logos sont coupées et la plaque s'adapte : un logo blanc se pose direct sur le sombre. |
 | **À plusieurs en direct** | Partager, Démarrer le direct, envoie le lien à ton pote : vous modifiez le même message en même temps et chacun voit où l'autre écrit. |
 | **Tu cliques sur le message** | L'aperçu est l'éditeur. Un contrôle signale lien oublié, texte trop long ou case vide avant l'envoi. |
 | **Modifier après publication** | Le même message se met à jour, sans repost. **Tout publier** envoie seulement ce qui a changé. |
