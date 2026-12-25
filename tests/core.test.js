@@ -47,3 +47,6 @@ console.log('ok liste et cases');
 // vitrine : chaque exemple est complet avec les réponses de démonstration
 for (const t of T) { const m = t.build(), a = { ...T.demo, ...Object.fromEntries(Object.keys(T.salons).map(k => [k, `<#${id}>`])) }; C.fill(m, a, id); A.deepEqual(C.holes(m), [], t.key); A.deepEqual(C.validate(m), [], t.key + JSON.stringify(C.validate(m))); const c = C.count(m); A(c.comps <= 40 && c.text < 2500, t.key); A.deepEqual(C.toPayload(C.cleanMessage(m)).payload, C.toPayload(m).payload, t.key); }
 console.log('ok vitrine');
+// bouton vers un salon écrit en mention ou en identifiant
+{ const m = M(C.make.buttons([C.make.button('a', `<#${id}>`), C.make.button('b', id), C.make.button('c', 'https://a.fr')])); A.match(lv(m), /il manque juste ton serveur/); A(!/https:\/\//.test(lv(m))); A.equal(C.fixUrls(m, ''), 0); A.equal(C.fixUrls(m, '999999999999999999'), 2); A.equal(lv(m), ''); A.equal(m.blocks[0].items[0].url, `https://discord.com/channels/999999999999999999/${id}`); A.equal(m.blocks[0].items[2].url, 'https://a.fr'); }
+console.log('ok boutons vers un salon');

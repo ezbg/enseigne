@@ -133,6 +133,10 @@
     return n;
   }
 
+  // Un bouton veut une adresse complète : <#123> ou 123 devient le lien du salon dès que le serveur est connu.
+  const bareChannel = u => !/^https?:/i.test(str(u).trim()) && parseChannel(u);
+  function fixUrls(msg, guild) { let n = 0; if (guild) for (const f of fields(msg)) if (f.url) { const c = bareChannel(f.o.url); if (c) { f.o.url = `https://discord.com/channels/${guild}/${c.id}`; n++; } } return n; }
+
   // Chaque image gardée dans le navigateur : fichier envoyé tel quel, ou photo de fond d'une bannière.
   function* refs(msg) {
     for (const { m } of medias(msg)) {
@@ -248,6 +252,7 @@
       if (b.label.trim().length > LIM.label) add('stop', `Un bouton dépasse ${LIM.label} caractères.`, id);
       if (!b.url.trim()) add('stop', `Le bouton « ${b.label || 'sans nom'} » n'a pas de lien.`, id);
       else if (/\[\[/.test(b.url)) return;
+      else if (bareChannel(b.url)) add('stop', `Le bouton « ${b.label || 'sans nom'} » vise bien un salon, il manque juste ton serveur. Clique ici pour le donner.`, id);
       else if (!okUrl(b.url, true)) add('stop', `Le lien du bouton « ${b.label || 'sans nom'} » n'est pas valide. Il commence par https://`, id);
       else if (b.url.trim().length > LIM.url) add('stop', `Le lien du bouton « ${b.label} » dépasse ${LIM.url} caractères.`, id);
     };
@@ -493,5 +498,5 @@
     return { text: `Discord a répondu : ${(body && body.message) || 'erreur ' + status}` };
   }
 
-  return { LIM, MOTIFS, FONTS, LOOK, make, banner, badge, link, uid, cleanMessage, SHOPS, mdOf, parseList, listText, holes, fill, parseChannel, walk, find, medias, refs, toPayload, identity, count, split, validate, markdown, esc, emojiImg, customImg, parseEmoji, fromJSON, toJS, toPy, parseWebhook, parseLink, explain, okUrl, when, hex, HOLE, SHORT };
+  return { LIM, MOTIFS, FONTS, LOOK, make, banner, badge, link, uid, cleanMessage, SHOPS, mdOf, parseList, listText, holes, fill, fixUrls, parseChannel, walk, find, medias, refs, toPayload, identity, count, split, validate, markdown, esc, emojiImg, customImg, parseEmoji, fromJSON, toJS, toPy, parseWebhook, parseLink, explain, okUrl, when, hex, HOLE, SHORT };
 });

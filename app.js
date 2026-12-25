@@ -96,7 +96,7 @@
   const stack = () => { const k = msg().id; if (!hist.has(k)) hist.set(k, { u: [], r: [] }); return hist.get(k); };
   function edit(fn, tag = '') {
     const h = stack(), now = Date.now(), before = snap();
-    fn(msg()); delete msg().raw;
+    fn(msg()); delete msg().raw; C.fixUrls(msg(), guild());
     if (!(tag && tag === lastTag && now - lastAt < 1200)) { h.u.push(before); if (h.u.length > 200) h.u.shift(); }
     h.r = []; lastTag = tag; lastAt = now; msg().updated = now;
     save(); if (!quiet) renderStage();
@@ -226,8 +226,10 @@
   }
   function goIssue(i) {
     if (!i) return select(null, true);
+    if (noGuild(i)) return serverDlg();
     if (i.id) return hole(i) ? goHole(i.id) : select(i.id, true);
     if (/en trop :/.test(i.text)) return splitMsg();
+    if (noGuild(i)) return serverDlg();
     select(null, true);
   }
   function splitMsg() {
@@ -423,8 +425,8 @@
   function buttonEditor(get, head) {
     const up = (k, v) => edit(() => { get()[k] = v; }, 'b' + k), b = get(); let emo;
     const d = el('div', { class: 'drawer', hidden: true });
-    const toChan = () => { const l = guild() ? S.book.filter(x => x.kind === 'channel').slice(0, 12) : []; return l.length ? el('div', { class: 'chips' }, l.map(x => btn('# ' + x.name, e => { const u = `https://discord.com/channels/${guild()}/${x.id}`; up('url', u); e.target.closest('.item').querySelector('input[type=url]').value = u; }))) : null; };
-    return el('div', { class: 'item' }, head && head(), field('Texte du bouton', input(b.label, v => up('label', v), { maxlength: C.LIM.label })), field('Lien', input(b.url, v => up('url', v), { type: 'url', placeholder: 'https://', inputmode: 'url' }), 'Pour un salon : clic droit dessus dans Discord, Copier le lien.'), toChan(),
+    const toChan = () => { const l = guild() ? S.book.filter(x => x.kind === 'channel').slice(0, 12) : []; return l.length ? el('div', { class: 'chips' }, l.map(x => btn('# ' + x.name, e => { const u = `https://discord.com/channels/${guild()}/${x.id}`; up('url', u); e.target.closest('.item').querySelector('.burl').value = u; }))) : null; };
+    return el('div', { class: 'item' }, head && head(), field('Texte du bouton', input(b.label, v => up('label', v), { maxlength: C.LIM.label })), field('Lien', input(b.url, v => up('url', v), { placeholder: 'https:// ou un salon', inputmode: 'url', class: 'in burl', onchange: e => { e.target.value = get().url; } }), "Une adresse, ou un salon : son lien, son identifiant et <#...> marchent."), toChan(),
       el('div', { class: 'f' }, el('span', {}, 'Emoji'), el('div', { class: 'row', style: 'justify-content:flex-start' }, emo = btn(b.emoji || 'Choisir', () => { d.hidden = !d.hidden; if (!d.hidden && !d.children.length) d.append(...emojiGrid(x => { up('emoji', x); emo.textContent = x; d.hidden = true; })); }), btn('Retirer', () => { up('emoji', ''); emo.textContent = 'Choisir'; })), d));
   }
   const itemHead = (label, list, i, redraw) => () => el('div', { class: 'row' }, el('b', {}, `${label} ${i + 1}`), list().length > 1 && el('div', { class: 'tools' }, i > 0 && ib('up', `Monter ${label.toLowerCase()} ${i + 1}`, () => { edit(() => list().splice(i - 1, 0, list().splice(i, 1)[0])); redraw(); }), ib('bin', `Supprimer ${label.toLowerCase()} ${i + 1}`, () => { edit(() => list().splice(i, 1)); redraw(); })));
@@ -535,7 +537,7 @@
     const set = v => { answers[h] = v; on(); };
     if (h === C.SHOPS) { const t = el('textarea', { style: 'min-height:120px', placeholder: 'Amazon 30 %\nZara : 50 %\nIkea : en pause', oninput: e => set(e.target.value) }); t.value = answers[h] || ''; return field('Tes boutiques, une par ligne', t, 'Tu pourras changer chaque ligne ensuite.'); }
     if (!isChan(h)) return field(cap(h), input(answers[h] || '', set, { maxlength: 300, placeholder: Templates.demo[h] ? 'Par exemple : ' + Templates.demo[h] : '' }));
-    const note = el('p', { class: 'hint' }), look = v => { const c = C.parseChannel(v); note.textContent = !v.trim() ? 'Clic droit sur le salon dans Discord, puis Copier le lien.' : !c ? "Ce texte s'affichera mais ne sera pas cliquable. Colle plutôt le lien du salon." : c.guild || guild() ? 'Salon reconnu.' : "Salon reconnu. Pour les boutons, il faut aussi ton serveur : colle plutôt le lien du salon, ou l'invitation dans Mon style."; };
+    const note = el('p', { class: 'hint' }), look = v => { const c = C.parseChannel(v); note.textContent = !v.trim() ? 'Clic droit sur le salon dans Discord, puis Copier le lien.' : !c ? "Ce texte s'affichera mais ne sera pas cliquable. Colle plutôt le lien du salon." : c.guild || guild() ? 'Salon reconnu.' : "Salon reconnu. Pour les boutons, je te demanderai aussi ton serveur."; };
     const i = input(answers[h] || '', v => { look(v); set(v); }, { placeholder: 'https://discord.com/channels/...', inputmode: 'url' }), f = field(cap(h), i); look(i.value); f.append(note);
     const known = S.book.filter(b => b.kind === 'channel').slice(0, 12);
     if (known.length) f.append(el('div', { class: 'chips' }, known.map(b => btn('# ' + b.name, () => { i.value = `<#${b.id}>`; look(i.value); set(i.value); }))));
@@ -555,10 +557,23 @@
   // Relie un salon à son rôle, puis complète tous les messages qui l'attendaient.
   function linkChan(hole, value, name) {
     const run = () => { meet({ [hole]: value }, name ? { [hole]: name } : {}); S.answers[hole] = value; S.msgs.forEach(m => { if (fillIn(m, { [hole]: value })) delete m.raw; }); };
-    const wait = S.msgs.filter(m => C.holes(m).includes(hole)).length; bulk(run, `${cap(hole)} relié${wait ? ` dans ${wait} ${plural(wait, 'message', 'messages')}` : ''}.${guild() ? '' : ' Il manque ton serveur pour les boutons : colle son invitation dans Mon style.'}`);
+    const wait = S.msgs.filter(m => C.holes(m).includes(hole)).length; bulk(run, `${cap(hole)} relié${wait ? ` dans ${wait} ${plural(wait, 'message', 'messages')}` : ''}.${guild() ? '' : ' Pour les boutons, il manque encore ton serveur.'}`);
   }
   // Le serveur vient d'être connu : les boutons qui attendaient un lien complet se remplissent.
-  const settle = () => { if (guild()) S.msgs.forEach(m => fillIn(m, Object.fromEntries(Object.entries(S.answers).filter(([h]) => isChan(h))))); };
+  const settle = () => { let n = 0; if (guild()) S.msgs.forEach(m => { const k = fillIn(m, Object.fromEntries(Object.entries(S.answers).filter(([h]) => isChan(h)))) + C.fixUrls(m, guild()); if (k) m.updated = Date.now(); n += k; }); return n; };
+  // Il ne manque que le serveur : n'importe quel lien Discord suffit pour le connaître.
+  const noGuild = i => /il manque juste ton serveur/.test(i.text);
+  function serverDlg() {
+    let v = ''; const stat = el('p', { class: 'hint', role: 'status' });
+    const go = async () => {
+      const c = C.parseChannel(v), d = Detect.detect(v), id = /^\d{17,20}$/.exec(v.trim());
+      if (c && c.guild) S.prefs.guild = c.guild; else if (d && d.kind === 'message') S.prefs.guild = C.parseLink(v).guild; else if (id) S.prefs.guild = id[0];
+      else if (d && d.kind === 'invite') { stat.textContent = 'Lecture du serveur...'; try { await readInvite(d.code); } catch (e) { stat.textContent = e.message; return; } }
+      else { stat.textContent = "Je ne reconnais pas ce lien. Dans Discord : clic droit sur n'importe quel salon, Copier le lien."; return; }
+      const n = settle(); save(true); closeDlg(); renderAll(); toast(`Serveur retenu${n ? `, ${n} ${plural(n, 'lien complété', 'liens complétés')}` : ''}.`);
+    };
+    openDlg('Ton serveur', [field("Un lien d'un de tes salons, ou une invitation", input('', x => { v = x; }, { placeholder: 'https://discord.com/channels/...', onkeydown: e => e.key === 'Enter' && go() }), "Clic droit sur n'importe quel salon dans Discord, puis Copier le lien. Une seule fois suffit pour tous tes boutons."), stat], btn('Valider', go, 'go'));
+  }
   const learn = answers => { meet(answers); for (const [h, v] of Object.entries(answers)) if (v.trim()) S.answers[h] = v.trim(); };
   function fillDlg(from) {
     // from : messages tout juste créés depuis un exemple, avec leurs réponses de départ.
@@ -899,6 +914,7 @@
   S = load();
   if (!S.msgs.length) { S.msgs = ['fonctionnement', 'boutiques', 'gratuite', 'ticket', 'regles', 'parrainage'].map(k => Templates.find(t => t.key === k).build()); S.cur = S.msgs[0].id; }
   if (!S.cur) S.cur = S.msgs[0].id;
+  settle(); // répare les boutons enregistrés avant que le serveur soit connu
   theme.children[['dark', 'ash', 'light'].indexOf(S.prefs.theme)].setAttribute('aria-pressed', 'true'); width.children[+S.prefs.phone].setAttribute('aria-pressed', 'true');
   renderAll(); setPanel(null); save();
   const again = () => { bcache.clear(); renderAll(); };
