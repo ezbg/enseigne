@@ -51,6 +51,20 @@
         buttons([button('Réclamer ma commande', '[[salon tickets]]', '🎁'), button('Voir les boutiques', '[[salon boutiques]]', '🛍️')]),
       ]),
     ]),
+    T('ticket', 'Ouvrir un ticket', '🎫・ouvrir-un-ticket', 'Ce que tes membres doivent préparer', () => [
+      card('#ff4d6d', [
+        gallery([B('Ouvre ton ticket', 'On te répond, promis', 'orbites', { size: 'l', bg: '#22060f', accent: '#ff4d6d', ink: '#ffffff', round: 30, font: 'rond', tsize: 92, fx: 'ombre', stickers: [st('🎫', 1010, 230, 250, -12), st('💬', 868, 410, 96, 8), st('⚡', 1128, 420, 92, 12)] })]),
+        text("### Un ticket, une commande\n[[comment ouvrir un ticket]]. Toi et le staff êtes les seuls à le voir."),
+        sep(),
+        section("### La boutique\nSon nom et le lien des articles que tu veux.", 'image', C.badge('🛍️', '1')),
+        section("### Le montant\nLe total de ton panier, livraison comprise.", 'image', C.badge('💶', '2')),
+        section("### Le pays de livraison\nLe pays suffit pour commencer. Garde ton adresse pour plus tard.", 'image', C.badge('🌍', '3')),
+        sep(),
+        text("> 🕐 **On répond** : [[horaires de réponse]]\n> 🔒 **Jamais** on ne te demandera ton mot de passe ni un code reçu par SMS."),
+        buttons([button('Voir les boutiques', '[[salon boutiques]]', '🛍️'), button('Comment ça marche', '[[salon comment ça marche]]', '📖')]),
+        text("-# Un seul ticket à la fois. Un ticket sans réponse de ta part finit par être fermé."),
+      ]),
+    ]),
     T('parrainage', 'Parrainage', '🤝・parrainage', 'Ce que gagnent les deux personnes', () => [
       card('#30a46c', [
         gallery([B('Parrainage', 'Invite un ami, vous gagnez tous les deux', 'faisceau')]),
@@ -93,9 +107,10 @@
   all.demo = {
     'délai': '2 à 5 jours', 'moyens de paiement': 'PayPal, virement, crypto', 'montant minimum': '20 €', 'valeur maximum offerte': '50 €', "ce qu'il faut faire pour la gagner": 'invite 5 amis qui passent commande',
     'tes boutiques': 'Zara : 50 %\nNike : 40 %\n🆕 Apple : 20 %\nSephora : 35 %\nUber Eats : 60 %\nAmazon : 30 %\nIkea : 25 %\nDecathlon : 30 %\nBooking : en pause',
+    'comment ouvrir un ticket': 'Clique sur le bouton juste en dessous', 'horaires de réponse': 'tous les jours, de 10 h à 22 h',
     'récompense du parrain': '5 € sur ta prochaine commande', 'récompense du filleul': '10 % sur sa première commande', 'palier 1': '10 € offerts', 'palier 2': 'une commande offerte', 'palier 3': 'le rôle VIP',
     'ce que fait le serveur en une phrase': 't\'aide à payer tes commandes moins cher', 'titre': 'Nouveauté', 'La nouvelle en une phrase': 'Dix nouvelles boutiques arrivent', 'Ce que ça change pour les membres': 'Tu peux déjà commander chez elles, avec les mêmes délais.', 'date': 'vendredi à 18 h', 'tout le monde, un rôle...': 'tout le monde', 'lien du bouton': 'https://discord.com', "ce que tu fais en cas de problème": 'On cherche une solution avec toi dans ton ticket.',
   };
-  all.salons = { 'salon tickets': '🎫・tickets', 'salon boutiques': '🛍️・nos-boutiques', 'salon comment ça marche': '📖・comment-ça-marche', 'salon règles': '📜・règles' };
+  all.salons = { 'salon tickets': '🎫・ouvrir-un-ticket', 'salon boutiques': '🛍️・nos-boutiques', 'salon comment ça marche': '📖・comment-ça-marche', 'salon règles': '📜・règles' };
   return all;
 });

@@ -25,3 +25,7 @@ for (const s of ['a', '\n\n---\n', '1.', '::::', '🎉', 'x'.repeat(9000), Array
 // mur de boutiques envoyé en image, avec une description lisible
 { const l = C.make.list(d.rows); l.view = 'image'; const p = C.toPayload(C.make.message('m', [C.make.card('#ff0000', [l, { ...l, id: 'x' }])])); A.deepEqual(p.files.map(f => f.name), ['boutiques.png', 'boutiques-2.png']); A.match(p.payload.components[0].components[0].items[0].description, /Zara : 50/); A.equal(C.count(C.make.message('m', [l])).text, 0); }
 console.log('ok détection');
+// identifiant de salon seul, ou posé à côté d'un texte à compléter
+A.equal(k('1582099512317706432'), 'channel'); A.equal(k('<#1582099512317706432>'), 'channel');
+{ const r = D.detect('## Ouvre un ticket\nVa dans [[salon tickets]] et envoie la boutique, le montant et le pays de livraison.\n\n1582099512317706432'); A.equal(r.kind, 'text'); A.equal(r.link.hole, 'salon tickets'); const j = JSON.stringify(r.message); A(j.includes('<#1582099512317706432>')); A(!j.includes('[[')); A.equal(r.message.name, 'Ouvre un ticket'); }
+console.log('ok salon par identifiant');

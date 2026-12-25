@@ -90,6 +90,10 @@
     if (C.parseLink(s)) return { kind: 'message', url: s };
     let m = /^(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/([\w-]{2,40})\/?(?:\?.*)?$/i.exec(s); if (m) return { kind: 'invite', code: m[1] };
     if (/^https:/.test(s) && !/\s/.test(s) && C.parseChannel(s)) return { kind: 'channel', url: s };
+    if (/^(?:<#)?\d{17,20}>?$/.test(s)) return { kind: 'channel', url: s };
+    // Un texte avec une case « salon » et un identifiant posé à côté : on relie les deux.
+    const ids = s.split('\n').filter(l => C.parseChannel(l)), slot = [...new Set([...s.matchAll(C.HOLE)].map(x => x[1]).filter(h => /^salon /.test(h)))];
+    if (ids.length === 1 && slot.length === 1) { const r = toMessage(s.split('\n').filter(l => l !== ids[0]).join('\n')); C.fill(r.message, { [slot[0]]: ids[0] }); return { kind: 'text', ...r, link: { hole: slot[0], value: ids[0].trim() }, found: [...r.found, `le ${slot[0]}`] }; }
     m = /^<(a?):(\w{2,32}):(\d{15,22})>$/.exec(s); if (m) return { kind: 'emoji', id: m[3], name: m[2], animated: !!m[1] };
     if (/^[{[]/.test(s) || /^```(json)?\s*[{[]/.test(s)) { try { return { kind: 'json', result: C.fromJSON(s) }; } catch { /* traité comme du texte */ } }
     const cols = s.split(/[\s,;]+/); if (cols.length < 9 && cols.every(c => /^#?[0-9a-f]{6}$/i.test(c)) && (s.includes('#') || cols.length > 1 || /[a-f]/i.test(s))) return { kind: 'colors', colors: cols.map(c => '#' + c.replace('#', '').toLowerCase()) };

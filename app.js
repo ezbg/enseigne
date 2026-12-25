@@ -329,7 +329,8 @@
   function toast(text, action, fn) {
     const box = $('#toasts'), t = el('div', { class: 'toast' }, el('span', {}, text), action && btn(action, () => { t.remove(); fn(); }, ''));
     const host = $('#dlg').open ? $('#dlg') : document.body; if (box.parentNode !== host) host.append(box);
-    while (box.children.length > 1) box.firstChild.remove(); box.append(t); setTimeout(() => t.remove(), action ? 7000 : 4500);
+    while (box.children.length > (action ? 0 : 1)) box.firstChild.remove(); // un seul « Annuler » à la fois, le bon
+    box.append(t); setTimeout(() => t.remove(), action ? 7000 : 4500);
   }
   async function copy(text, ok) { try { await navigator.clipboard.writeText(text); toast(ok); return true; } catch { const t = el('textarea', { value: text, style: 'position:fixed;opacity:0' }); ($('#dlg').open ? $('#dlg') : document.body).append(t); t.select(); const r = document.execCommand('copy'); t.remove(); toast(r ? ok : 'La copie est bloquée par le navigateur. Sélectionne le texte et copie-le.'); return r; } }
   function download(blob, name) { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); if (/\.(png|jpe?g|gif|webp)$/.test(name)) toast(`${name} est dans tes téléchargements.`); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
@@ -534,22 +535,30 @@
     const set = v => { answers[h] = v; on(); };
     if (h === C.SHOPS) { const t = el('textarea', { style: 'min-height:120px', placeholder: 'Amazon 30 %\nZara : 50 %\nIkea : en pause', oninput: e => set(e.target.value) }); t.value = answers[h] || ''; return field('Tes boutiques, une par ligne', t, 'Tu pourras changer chaque ligne ensuite.'); }
     if (!isChan(h)) return field(cap(h), input(answers[h] || '', set, { maxlength: 300, placeholder: Templates.demo[h] ? 'Par exemple : ' + Templates.demo[h] : '' }));
-    const note = el('p', { class: 'hint' }), look = v => { const c = C.parseChannel(v); note.textContent = !v.trim() ? 'Clic droit sur le salon dans Discord, puis Copier le lien.' : !c ? "Ce texte s'affichera mais ne sera pas cliquable. Colle plutôt le lien du salon." : c.guild || guild() ? 'Salon reconnu.' : 'Il manque le serveur : copie plutôt le lien du salon.'; };
+    const note = el('p', { class: 'hint' }), look = v => { const c = C.parseChannel(v); note.textContent = !v.trim() ? 'Clic droit sur le salon dans Discord, puis Copier le lien.' : !c ? "Ce texte s'affichera mais ne sera pas cliquable. Colle plutôt le lien du salon." : c.guild || guild() ? 'Salon reconnu.' : "Salon reconnu. Pour les boutons, il faut aussi ton serveur : colle plutôt le lien du salon, ou l'invitation dans Mon style."; };
     const i = input(answers[h] || '', v => { look(v); set(v); }, { placeholder: 'https://discord.com/channels/...', inputmode: 'url' }), f = field(cap(h), i); look(i.value); f.append(note);
     const known = S.book.filter(b => b.kind === 'channel').slice(0, 12);
     if (known.length) f.append(el('div', { class: 'chips' }, known.map(b => btn('# ' + b.name, () => { i.value = `<#${b.id}>`; look(i.value); set(i.value); }))));
     return f;
   }
   // Un salon donné par son lien entre dans le carnet : son nom s'affiche partout.
-  function meet(answers) {
+  function meet(answers, names = {}) {
     for (const [h, v] of Object.entries(answers)) {
       const c = C.parseChannel(v); if (!c) continue;
       if (c.guild) S.prefs.guild = c.guild;
-      if (!S.book.some(b => b.id === c.id)) S.book.unshift({ kind: 'channel', id: c.id, name: h.replace(/^salon /, '').replace(/\s+/g, '-'), color: null });
+      const known = S.book.find(b => b.id === c.id); if (names[h]) { if (known) known.name = names[h]; else S.book.unshift({ kind: 'channel', id: c.id, name: names[h], color: null }); }
+      else if (!known) S.book.unshift({ kind: 'channel', id: c.id, name: h.replace(/^salon /, '').replace(/\s+/g, '-'), color: null });
     }
   }
   // Remplit un message et reconnaît les boutiques au passage.
   const fillIn = (m, a, g = guild()) => { const n = C.fill(m, a, g); for (const { b } of C.walk(m)) if (b.type === 'list') b.rows = Detect.enrich(b.rows); return n; };
+  // Relie un salon à son rôle, puis complète tous les messages qui l'attendaient.
+  function linkChan(hole, value, name) {
+    const run = () => { meet({ [hole]: value }, name ? { [hole]: name } : {}); S.answers[hole] = value; S.msgs.forEach(m => { if (fillIn(m, { [hole]: value })) delete m.raw; }); };
+    const wait = S.msgs.filter(m => C.holes(m).includes(hole)).length; bulk(run, `${cap(hole)} relié${wait ? ` dans ${wait} ${plural(wait, 'message', 'messages')}` : ''}.${guild() ? '' : ' Il manque ton serveur pour les boutons : colle son invitation dans Mon style.'}`);
+  }
+  // Le serveur vient d'être connu : les boutons qui attendaient un lien complet se remplissent.
+  const settle = () => { if (guild()) S.msgs.forEach(m => fillIn(m, Object.fromEntries(Object.entries(S.answers).filter(([h]) => isChan(h))))); };
   const learn = answers => { meet(answers); for (const [h, v] of Object.entries(answers)) if (v.trim()) S.answers[h] = v.trim(); };
   function fillDlg(from) {
     // from : messages tout juste créés depuis un exemple, avec leurs réponses de départ.
@@ -566,7 +575,7 @@
 
   /* ---------- vitrine : des exemples finis, présentés comme sur un vrai serveur ---------- */
   function showDlg(start) {
-    const order = ['fonctionnement', 'boutiques', 'gratuite', 'regles', 'parrainage', 'bienvenue', 'annonce', 'faq'].map(k => Templates.find(t => t.key === k)), three = order.slice(0, 3); let cur = order.find(t => t.key === start) || order[0], mine = S.brand.look >= 0;
+    const order = ['fonctionnement', 'boutiques', 'gratuite', 'ticket', 'regles', 'parrainage', 'bienvenue', 'annonce', 'faq'].map(k => Templates.find(t => t.key === k)), mineFirst = order.slice(0, 4); let cur = order.find(t => t.key === start) || order[0], mine = S.brand.look >= 0;
     const all = { ...Templates.demo, ...Object.fromEntries(DEMO.map(d => [d.h, `<#${d.id}>`])) };
     const full = t => { const m = t.build(); fillIn(m, all, '100000000000000000'); return mine ? dress(m) : m; };
     const side = el('nav', { class: 'vside', 'aria-label': 'Salons' }), body = el('div', { class: 'vbody', tabindex: 0, 'aria-label': 'Exemple' }), top = el('div', { class: 'chan' }), scr = el('div', { class: 'screen vscreen', 'data-theme': S.prefs.theme }, side, el('div', { class: 'vmain' }, top, body));
@@ -574,14 +583,14 @@
     const paint = () => {
       const m = full(cur), name = S.brand.name || 'Ton serveur', av = S.brand.avatar && C.okUrl(S.brand.avatar) ? el('img', { src: S.brand.avatar, alt: '', referrerpolicy: 'no-referrer' }) : name[0].toUpperCase();
       for (const { b } of C.walk(m)) for (const x of [b.look && b.look.font]) if (x) need(x); for (const x of C.medias(m)) if (x.m.font) need(x.m.font);
-      side.replaceChildren(el('p', {}, 'Tes salons'), ...three.map(chan), el('p', {}, "D'autres idées"), ...order.slice(3).map(chan));
+      side.replaceChildren(el('p', {}, 'Tes salons'), ...mineFirst.map(chan), el('p', {}, "D'autres idées"), ...order.slice(4).map(chan));
       top.replaceChildren(el('span', { 'aria-hidden': 'true' }, '#'), el('b', { html: C.markdown(m.channel) }));
       body.replaceChildren(el('article', { class: 'msg' }, el('div', { class: 'av', 'aria-hidden': 'true' }, av), el('div', { class: 'body' }, el('div', { class: 'who' }, el('b', {}, name), el('span', { class: 'app' }, 'APP'), el('time', {}, $('#now').textContent)), el('div', { class: 'blocks', html: staticHTML(m) }))));
       one.textContent = `Utiliser « ${cur.name} »`;
     };
     const take1 = list => () => { const made = list.map(t => { const m = t.build(); return mine ? dress(m) : m; }); welcome(made); S.cur = made[0].id; sel = null; save(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null); fillDlg(made); };
     const one = btn('', () => take1([cur])(), 'ghost');
-    openDlg('Exemples', scr, [S.brand.look >= 0 ? check('Avec le style de mon serveur', mine, v => { mine = v; paint(); }) : null, one, btn('Utiliser mes 3 salons', take1(three), 'go')], 'vitrine');
+    openDlg('Exemples', scr, [S.brand.look >= 0 ? check('Avec le style de mon serveur', mine, v => { mine = v; paint(); }) : null, one, btn(`Utiliser mes ${mineFirst.length} salons`, take1(mineFirst), 'go')], 'vitrine');
     onFont = paint; dlg.addEventListener('close', () => { onFont = null; }, { once: true }); paint();
   }
 
@@ -589,7 +598,7 @@
   // Un modèle jamais touché est remplacé par le nouveau message du même salon, pas doublé.
   const welcome = list => { const ch = new Set(list.map(m => m.channel).filter(Boolean)); S.msgs = S.msgs.filter(m => !(m.raw && !m.sent.length && ch.has(m.channel))); S.msgs.unshift(...list); };
   function setupDlg() {
-    const list = ['fonctionnement', 'boutiques', 'gratuite', 'regles', 'parrainage', 'bienvenue', 'annonce', 'faq'].map(k => Templates.find(t => t.key === k)), on = new Set(['fonctionnement', 'boutiques', 'gratuite']), ans = { ...S.answers };
+    const list = ['fonctionnement', 'boutiques', 'gratuite', 'ticket', 'regles', 'parrainage', 'bienvenue', 'annonce', 'faq'].map(k => Templates.find(t => t.key === k)), on = new Set(['fonctionnement', 'boutiques', 'gratuite', 'ticket']), ans = { ...S.answers };
     let col = null, motif = null, t;
     const chosen = () => list.filter(p => on.has(p.key));
     const build = () => chosen().map(p => { const m = p.build(); fillIn(m, ans); if (!col && !motif) dress(m); else dress(m, null); for (const b of m.blocks) if (col && b.type === 'card') b.color = col; if (motif) for (const x of C.medias(m)) if (x.m.kind === 'banner') x.m.motif = motif; return m; });
@@ -630,7 +639,7 @@
     let j; try { j = await call(`/invites/${encodeURIComponent(code)}?with_counts=true`); } catch (e) { throw new Error(e.status === 404 ? "Cette invitation n'existe pas ou a expiré. Crées-en une nouvelle dans Discord." : why(e).text); }
     const g = j.guild; if (!g) throw new Error("Cette invitation ne mène pas à un serveur.");
     Object.assign(S.brand, { name: String(g.name).slice(0, 100), members: +j.approximate_member_count || 0, avatar: g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=256` : '' }); S.prefs.guild = g.id;
-    if (g.description && !S.answers['ce que fait le serveur en une phrase']) S.answers['ce que fait le serveur en une phrase'] = String(g.description).slice(0, 300);
+    settle(); if (g.description && !S.answers['ce que fait le serveur en une phrase']) S.answers['ce que fait le serveur en une phrase'] = String(g.description).slice(0, 300);
     const pic = g.icon ? S.brand.avatar.replace('?size=256', '?size=512') : g.banner ? `https://cdn.discordapp.com/banners/${g.id}/${g.banner}.png?size=512` : '';
     S.brand.logo = ''; let ok = false;
     if (pic) try { const f = await storeFile(await (await fetch(pic)).blob(), 'logo.png'); await readLogo(f.ref); if (!g.icon) S.brand.logo = ''; ok = true; } catch { /* le message rendu le dit */ }
@@ -670,7 +679,10 @@
       if (d.kind === 'webhook') return say('un webhook', el('p', {}, `Il servira à publier « ${msg().name} ».`), btn('Ajouter ce salon', async e => { e.target.disabled = true; try { await addHook(d.url, msg().channel); sendDlg(); } catch (x) { e.target.disabled = false; toast(x.message); } }, 'go'));
       if (d.kind === 'invite') return say('une invitation Discord', el('p', {}, 'Je peux lire le nom, le logo et les couleurs du serveur.'), btn('Détecter mon serveur', () => brandDlg('https://discord.gg/' + d.code), 'go'));
       if (d.kind === 'message') return say('un message déjà publié', btn('Le récupérer pour le modifier', () => importDlg(d.url), 'go'));
-      if (d.kind === 'channel') { let n = ''; return say('un salon', field('Son nom', input('', v => { n = v; }, { placeholder: 'tickets' })), btn('Retenir ce salon', () => { const c = C.parseChannel(d.url); S.prefs.guild = c.guild; S.book = [{ kind: 'channel', id: c.id, name: (n.trim() || 'salon').replace(/^#/, ''), color: null }, ...S.book.filter(x => x.id !== c.id)]; save(); closeDlg(); renderAll(); toast('Salon ajouté au menu Mention.'); }, 'go')); }
+      if (d.kind === 'channel') {
+        const H = [...new Set([...S.msgs.flatMap(C.holes).filter(isChan), ...Object.keys(Templates.salons)])]; let h = H[0]; const n = input(Templates.salons[h] || '', () => {}, { maxlength: 100 });
+        return say('un salon', field('Lequel est-ce ?', el('select', { onchange: e => { h = e.target.value; n.value = Templates.salons[h] || h.replace('salon ', ''); } }, H.map(x => el('option', { value: x }, cap(x))))), field('Son nom dans Discord', n), btn('Relier ce salon', () => { closeDlg(); linkChan(h, d.url, n.value.trim().replace(/^#\s*/, '')); }, 'go'));
+      }
       if (d.kind === 'emoji') return say(`l'emoji ${d.name}`, btn('Ajouter à mes emojis', () => { if (!S.emojis.some(e => e.id === d.id)) S.emojis.unshift({ id: d.id, name: d.name, animated: d.animated }); save(); closeDlg(); toast('Emoji ajouté.'); }, 'go'));
       if (d.kind === 'json') return say(plural(d.result.messages.length, 'un message Discord', `${d.result.messages.length} messages Discord`), shot(d.result.messages[0]), btn('Importer', () => take(ta.value).catch(e => toast(e.message)), 'go')), scaleThumbs();
       if (d.kind === 'colors') return say(plural(d.colors.length, 'une couleur', `${d.colors.length} couleurs`), el('div', { class: 'pals' }, d.colors.map(c => el('i', { class: 'dot', style: '--s:' + c }))), btn('En faire les couleurs de mon serveur', () => { S.brand.colors = d.colors.slice(0, 4); S.brand.look = Math.max(0, S.brand.look); save(); brandDlg(); }, 'go'));
@@ -681,7 +693,7 @@
         const rows = () => cat ? Detect.byCategory(d.rows) : d.rows, make = () => { const m = Templates.find(t => t.key === 'boutiques').build(); const l = [...C.walk(m)].find(w => w.b.type === 'list').b; l.rows = rows(); if (cat) l.style = 'emojis'; fillIn(m, S.answers); return dress(m); }, pv = el('div'), re = () => { pv.replaceChildren(shot(make())); scaleThumbs(); };
         say(`${d.rows.filter(r => r.st !== 'head').length} boutiques, dont ${d.known} identifiées`, check('Ranger par catégorie', cat, v => { cat = v; re(); }), pv, el('div', { class: 'chips' }, btn('Créer le message', () => adoptOne(make(), 'Message créé depuis ta liste.'), 'go'), mine && btn('Remplacer la liste du message ouvert', () => { edit(() => { mine.b.rows = rows(); }); closeDlg(); select(mine.b.id); toast('Liste mise à jour.'); }))); return re();
       }
-      const m = dress(d.message); say(d.found.length ? d.found.join(', ') : 'un texte', shot(m), btn('Créer ce message', () => adoptOne(m, 'Message créé. Clique dessus pour ajuster.'), 'go')); scaleThumbs();
+      const m = dress(d.message); say(d.found.length ? d.found.join(', ') : 'un texte', shot(m), btn('Créer ce message', () => { adoptOne(m, 'Message créé. Clique dessus pour ajuster.'); if (d.link) linkChan(d.link.hole, d.link.value, Templates.salons[d.link.hole]); }, 'go'), d.link && btn(`Seulement relier le ${d.link.hole}`, () => { closeDlg(); linkChan(d.link.hole, d.link.value, Templates.salons[d.link.hole]); })); scaleThumbs();
     };
     ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(look, 200); });
     openDlg('Coller et détecter', el('div', { class: 'setup half' }, ta, out), null, true); look(); if (!ta.value) ta.focus();
@@ -779,7 +791,7 @@
       let w; try { w = await call(`/webhooks/${h.id}/${h.token}`); } catch (e) { throw new Error(why(e).text); }
       d = { id: C.uid(), kind: 'hook', hook: h, name: w.name || 'Webhook', label: (label || '').trim() || w.name || 'Salon', avatar: avatarOf(w.id, w.avatar), channel: w.channel_id, guild: w.guild_id || '', thread: '' }; S.dests.push(d);
     }
-    msg().dest = d.id; save(); renderAll(); return d;
+    if (!S.prefs.guild && d.guild) S.prefs.guild = d.guild; settle(); msg().dest = d.id; save(); renderAll(); return d;
   }
   function addDest() {
     let url = '', kind = 'hook'; const box = el('div', { class: 'f', style: 'gap:12px' }), stat = el('p', { class: 'hint', role: 'status' });
@@ -826,6 +838,8 @@
     copy(url, lost.length ? `Lien copié, sans ${lost.length > 1 ? 'les images' : "l'image"} de ton PC.` : 'Lien copié. Il ouvre une copie du message.');
   }
   async function readHash() {
+    // #relier=tickets:123... : un lien qui relie un salon en un clic, annulable.
+    const r = /^#relier=([^:&]+):(\d{17,20})$/.exec(decodeURI(location.hash)); if (r) { history.replaceState(null, '', location.pathname + location.search); const h = 'salon ' + r[1].replace(/-/g, ' '); return Templates.salons[h] ? linkChan(h, r[2], Templates.salons[h]) : toast('Ce lien ne correspond à aucun salon connu.'); }
     const h = /^#m=([\w-]+)$/.exec(location.hash); if (!h) return; history.replaceState(null, '', location.pathname + location.search);
     try { const u = Uint8Array.from(atob(h[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); const m = C.cleanMessage(JSON.parse(new TextDecoder().decode(await pipe(u, new DecompressionStream('deflate-raw'))))); if (!m) throw 0; m.id = C.uid(); m.sent = []; m.dest = ''; S.msgs.unshift(m); S.cur = m.id; sel = null; save(); renderAll(); toast('Message reçu, ajouté à ta liste.'); } catch { toast('Ce lien de partage est incomplet.'); }
   }
@@ -883,7 +897,7 @@
   const tick = () => { $('#now').textContent = "Aujourd'hui à " + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 
   S = load();
-  if (!S.msgs.length) { S.msgs = ['fonctionnement', 'boutiques', 'gratuite', 'regles', 'parrainage'].map(k => Templates.find(t => t.key === k).build()); S.cur = S.msgs[0].id; }
+  if (!S.msgs.length) { S.msgs = ['fonctionnement', 'boutiques', 'gratuite', 'ticket', 'regles', 'parrainage'].map(k => Templates.find(t => t.key === k).build()); S.cur = S.msgs[0].id; }
   if (!S.cur) S.cur = S.msgs[0].id;
   theme.children[['dark', 'ash', 'light'].indexOf(S.prefs.theme)].setAttribute('aria-pressed', 'true'); width.children[+S.prefs.phone].setAttribute('aria-pressed', 'true');
   renderAll(); setPanel(null); save();
