@@ -602,9 +602,10 @@
     const g = j.guild; if (!g) throw new Error("Cette invitation ne mène pas à un serveur.");
     Object.assign(S.brand, { name: String(g.name).slice(0, 100), members: +j.approximate_member_count || 0, avatar: g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=256` : '' }); S.prefs.guild = g.id;
     if (g.description && !S.answers['ce que fait le serveur en une phrase']) S.answers['ce que fait le serveur en une phrase'] = String(g.description).slice(0, 300);
-    const pic = g.icon ? S.brand.avatar.replace('256', '512') : g.banner ? `https://cdn.discordapp.com/banners/${g.id}/${g.banner}.png?size=512` : '';
-    if (pic) try { const f = await storeFile(await (await fetch(pic)).blob(), 'logo.png'); await readLogo(f.ref); if (!g.icon) S.brand.logo = ''; } catch { toast("Le logo n'a pas pu être lu. Ajoute-le depuis ton PC."); }
-    save(true);
+    const pic = g.icon ? S.brand.avatar.replace('?size=256', '?size=512') : g.banner ? `https://cdn.discordapp.com/banners/${g.id}/${g.banner}.png?size=512` : '';
+    S.brand.logo = ''; let ok = false;
+    if (pic) try { const f = await storeFile(await (await fetch(pic)).blob(), 'logo.png'); await readLogo(f.ref); if (!g.icon) S.brand.logo = ''; ok = true; } catch { /* le message rendu le dit */ }
+    save(true); return ok ? g.icon ? 'Nom, logo et couleurs trouvés.' : 'Nom et couleurs trouvés. Ce serveur n\'a pas de logo.' : "Nom trouvé, mais pas d'image à lire. Ajoute ton logo depuis ton PC pour les couleurs.";
   }
   function brandDlg(code) {
     const B = S.brand, stat = el('p', { class: 'hint', role: 'status' }), card = el('div', { class: 'f', style: 'gap:14px' }), grid = el('div', { class: 'looks' }); let url = typeof code === 'string' ? code : '';
@@ -621,7 +622,7 @@
         el('div', { class: 'f' }, el('span', {}, 'Couleurs'), el('div', { class: 'pals' }, B.colors.map((c, i) => el('span', { class: 'pal1' }, el('input', { type: 'color', value: c, 'aria-label': `Couleur ${i + 1}`, oninput: e => { B.colors[i] = e.target.value; save(); clearTimeout(show.t); show.t = setTimeout(paint, 120); } }), B.colors.length > 1 && ib('close', `Retirer la couleur ${i + 1}`, () => { B.colors.splice(i, 1); save(); show(); paint(); }))), B.colors.length < 4 && btn('Ajouter', () => { B.colors.push(B.colors.length ? looks()[0].bg2 : '#5865f2'); save(); show(); paint(); })), B.colors.length > 1 && btn('Inverser les deux premières', () => { B.colors.splice(0, 2, B.colors[1], B.colors[0]); save(); show(); paint(); })),
         el('div', {}, check('Logo sur les bannières', B.onBanner, v => { B.onBanner = v; save(); paint(); }), check('Publier avec le nom et le logo du serveur', B.sign, v => { B.sign = v; save(); }, 'Pour les webhooks. Un bot garde son propre nom.'))].filter(Boolean));
     };
-    const read = async () => { const d = Detect.detect(url); if (!d || d.kind !== 'invite') { stat.textContent = "Colle un lien d'invitation, par exemple https://discord.gg/abcdef"; return; } stat.textContent = 'Lecture du serveur...'; try { await readInvite(d.code); B.look = Math.max(0, B.look); stat.textContent = 'Nom, logo et couleurs trouvés.'; show(); paint(); } catch (e) { stat.textContent = e.message; } };
+    const read = async () => { const d = Detect.detect(url); if (!d || d.kind !== 'invite') { stat.textContent = "Colle un lien d'invitation, par exemple https://discord.gg/abcdef"; return; } stat.textContent = 'Lecture du serveur...'; try { const r = await readInvite(d.code); B.look = Math.max(0, B.look); stat.textContent = r; show(); paint(); } catch (e) { stat.textContent = e.message; } };
     const inv = input(url, v => { url = v; if ((Detect.detect(v) || {}).kind === 'invite') { clearTimeout(read.t); read.t = setTimeout(read, 350); } }, { type: 'url', placeholder: 'https://discord.gg/...' });
     const go = btn(plural(S.msgs.length, 'Appliquer à mon message', `Appliquer à mes ${S.msgs.length} messages`), () => { closeDlg(); bulk(() => S.msgs.forEach(m => { for (const x of C.medias(m)) if (x.m.kind === 'banner' && x.m.logo === S.brand.logo) x.m.logo = ''; dress(m); }), `Style « ${looks()[B.look].name} » appliqué. Les nouveaux messages le prendront aussi.`); }, 'go');
     openDlg('Style de mon serveur', el('div', { class: 'setup' }, el('div', { class: 'f', style: 'gap:18px' }, field('Invitation de ton serveur', inv, 'Le nom, le logo et les couleurs sont détectés tout seuls.'), stat, card), grid), [B.look >= 0 ? btn('Ne plus appliquer de style', () => { B.look = -1; save(); paint(); go.disabled = true; }, 'ghost') : null, go], true);
