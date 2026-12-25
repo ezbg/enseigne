@@ -36,6 +36,7 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 | **Un vrai studio de bannières** | 14 fonds, 11 polices, effets, logo, emojis, photo, cadre. Tu déplaces tout à la souris sur l'image. **Mélanger** propose 12 idées à la fois. |
 | **Une liste de boutiques vivante** | Environ 250 enseignes reconnues, rangées par catégorie. En texte, ou en mur d'images qui se redessine tout seul. |
 | **Plusieurs salons d'un coup** | Réponds une fois aux questions, les messages sortent remplis dans le même style. |
+| **À plusieurs en direct** | Partager, Démarrer le direct, envoie le lien à ton pote : vous modifiez le même message en même temps et chacun voit où l'autre écrit. |
 | **Tu cliques sur le message** | L'aperçu est l'éditeur. Un contrôle signale lien oublié, texte trop long ou case vide avant l'envoi. |
 | **Modifier après publication** | Le même message se met à jour, sans repost. **Tout publier** envoie seulement ce qui a changé. |
 | **Webhook, bot ou code** | Publie depuis la page, ou copie le code exact en discord.js, discord.py ou JSON. |
@@ -54,6 +55,12 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 
 **Tout publier.** Chaque message retient son salon. Un seul bouton envoie les nouveaux et met à jour ceux qui ont changé.
 
+## Travailler à plusieurs
+
+Partager, puis **Démarrer le direct** : le lien est copié. Ton pote l'ouvre, met son nom, et vous êtes sur le même message. Annuler ne défait que tes propres changements. Si l'un perd le réseau, tout se fusionne à son retour.
+
+Le site n'a pas de serveur : les changements passent par deux relais publics gratuits (HiveMQ et EMQX), chiffrés en AES-GCM avec une clé qui n'existe que dans le lien. Deux limites : ces relais ne garantissent pas d'être toujours disponibles, et pour qu'un nouveau venu reçoive le message, au moins une personne doit avoir la page ouverte. Quiconque a le lien peut modifier.
+
 ## Raccourcis
 
 | Touche | Action |
@@ -62,7 +69,8 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 | `Ctrl B` `Ctrl I` `Ctrl U` | Gras, italique, souligné |
 | `Entrée` sur un bloc | L'ouvrir |
 | `Alt ↑` `Alt ↓` sur un bloc | Le déplacer |
-| `Suppr` sur un bloc | Le supprimer |
+| `Suppr` | Supprimer le bloc choisi |
+| Écrire après un clic sur un bloc | Compléter son texte |
 | Coller ou déposer une image | L'ajouter au message |
 | `:fire:` | Devient 🔥 |
 
@@ -74,7 +82,7 @@ Télécharge le dépôt et ouvre `index.html`, ou fais un fork puis active **Set
 
 * Tes messages, images et webhooks restent dans ton navigateur. La page ne parle qu'à Discord, et charge les images des emojis depuis jsDelivr.
 * Le jeton du bot n'est jamais enregistré. Il disparaît à la fermeture de la page.
-* Les liens de partage et les sauvegardes ne contiennent ni webhook ni jeton.
+* Les liens de partage, le direct et les sauvegardes ne contiennent ni webhook ni jeton.
 * Ne mets jamais une adresse de webhook dans ce dépôt : toute personne qui la lit peut écrire dans ton salon.
 
 ## Bon à savoir
@@ -88,6 +96,7 @@ Télécharge le dépôt et ouvre `index.html`, ou fais un fork puis active **Set
 ```
 node tests/core.test.js
 node tests/detect.test.js
+node tests/live.test.js
 ```
 
 Polices libres, licences dans `fonts/`. Emojis Twemoji sous CC BY 4.0.

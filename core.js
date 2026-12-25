@@ -46,11 +46,13 @@
   };
   const cleanButton = b => ({ label: str(b && b.label, 200), url: str(b && b.url, 2000), emoji: str(b && b.emoji, 80) });
   const arr = v => Array.isArray(v) ? v : [];
-  function cleanBlock(b, inCard) {
+  const ID = /^[a-z0-9]{6,40}$/;
+  // Les identifiants survivent au nettoyage : c'est ce qui permet de travailler à plusieurs sur les mêmes blocs.
+  function cleanBlock(b, inCard, seen = new Set()) {
     if (!b || typeof b !== 'object') return null;
-    const id = uid();
+    const id = ID.test(b.id) && !seen.has(b.id) ? b.id : uid(); seen.add(id);
     switch (b.type) {
-      case 'card': return inCard ? null : { id, type: 'card', color: hex(b.color), spoiler: !!b.spoiler, items: arr(b.items).map(x => cleanBlock(x, true)).filter(Boolean) };
+      case 'card': return inCard ? null : { id, type: 'card', color: hex(b.color), spoiler: !!b.spoiler, items: arr(b.items).map(x => cleanBlock(x, true, seen)).filter(Boolean) };
       case 'text': return { id, type: 'text', md: str(b.md) };
       case 'section': return { id, type: 'section', md: str(b.md), side: b.side === 'button' ? 'button' : 'image', image: cleanMedia(b.image), button: cleanButton(b.button) };
       case 'gallery': return { id, type: 'gallery', items: arr(b.items).slice(0, LIM.gallery).map(cleanMedia) };
@@ -68,7 +70,7 @@
       id: str(m.id, 40) || uid(), name: str(m.name, 80) || 'Sans nom', channel: str(m.channel, 100), dest: str(m.dest, 60),
       who: { name: str(who.name, 120), avatar: str(who.avatar, 2000) }, silent: !!m.silent, ping: !!m.ping,
       sent: arr(m.sent).filter(s => s && /^\d{15,22}$/.test(s.id) && s.dest).map(s => ({ id: s.id, dest: str(s.dest, 60), channel: str(s.channel, 24), guild: str(s.guild, 24), at: +s.at || 0, ...(s.legacy ? { legacy: true } : {}) })),
-      updated: +m.updated || Date.now(), ...(m.raw ? { raw: true } : {}), blocks: m.blocks.map(b => cleanBlock(b)).filter(Boolean),
+      updated: +m.updated || Date.now(), ...(m.raw ? { raw: true } : {}), blocks: m.blocks.map((seen => b => cleanBlock(b, false, seen))(new Set())).filter(Boolean),
     };
   }
 

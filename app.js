@@ -50,17 +50,19 @@
     s.emojis = A(j.emojis).filter(e => e && id(e.id) && /^\w{2,32}$/.test(e.name)).map(e => ({ id: e.id, name: e.name, animated: !!e.animated }));
     if (j.answers && typeof j.answers === 'object') for (const [k, v] of Object.entries(j.answers).slice(0, 200)) if (typeof v === 'string') s.answers[k] = v.slice(0, 4000);
     if (j.brand && typeof j.brand === 'object') { const b = j.brand; s.brand = { name: String(b.name || '').slice(0, 100), logo: String(b.logo || '').slice(0, 60), avatar: C.okUrl(String(b.avatar || '')) ? b.avatar : '', members: +b.members || 0, colors: A(b.colors).map(C.hex).filter(Boolean).slice(0, 4), look: Number.isInteger(b.look) && b.look < 12 ? b.look : -1, onBanner: b.onBanner !== false, sign: b.sign !== false }; }
-    if (j.prefs && ['dark', 'ash', 'light'].includes(j.prefs.theme)) s.prefs = { theme: j.prefs.theme, phone: !!j.prefs.phone, guild: /^\d{15,22}$/.test(j.prefs.guild) ? j.prefs.guild : '', seen: +j.prefs.seen || 0, lang: ['js', 'py', 'json'].includes(j.prefs.lang) ? j.prefs.lang : 'js' };
+    if (j.live && /^\w{10,24}$/.test(j.live.room) && /^[\w-]{22}$/.test(j.live.key)) s.live = { room: j.live.room, key: j.live.key, mid: String(j.live.mid) };
+    if (j.prefs && ['dark', 'ash', 'light'].includes(j.prefs.theme)) s.prefs = { theme: j.prefs.theme, phone: !!j.prefs.phone, guild: /^\d{15,22}$/.test(j.prefs.guild) ? j.prefs.guild : '', seen: +j.prefs.seen || 0, nick: String(j.prefs.nick || '').slice(0, 24), lang: ['js', 'py', 'json'].includes(j.prefs.lang) ? j.prefs.lang : 'js' };
     return s;
   }
   function load() { let raw = null; try { raw = localStorage.getItem(KEY); } catch { storageOk = false; } lastJSON = raw || ''; try { return clean(JSON.parse(raw)); } catch { return fresh(); } }
   let saveT;
   function save(now) {
+    if (live && liveMsg()) live.push();
     clearTimeout(saveT);
     const go = () => { const j = JSON.stringify(S); if (j === lastJSON) return; try { localStorage.setItem(KEY, j); lastJSON = j; } catch { if (storageOk) toast('Ton navigateur bloque la sauvegarde. Utilise « Tout sauvegarder » avant de fermer.'); storageOk = false; } };
     now ? go() : saveT = setTimeout(go, 250);
   }
-  addEventListener('pagehide', () => save(true));
+  addEventListener('pagehide', () => { save(true); if (live) live.gone(); });
   addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; clearTimeout(saveT); const cur = S.cur; S = load(); if (S.msgs.some(m => m.id === cur)) S.cur = cur; if (!S.msgs.length) return; loadFiles().then(renderAll); });
 
   const db = () => new Promise((ok, no) => { const r = indexedDB.open('enseigne', 1); r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -69,6 +71,7 @@
     try {
       const refs = new Set([S.brand.logo, ...S.msgs.flatMap(m => [...C.refs(m)].map(x => x.ref))]);
       for (const k of await idb('readonly', s => s.getAllKeys())) {
+        if (String(k).startsWith('y:')) { if (!S.live || k !== 'y:' + S.live.room) await idb('readwrite', s => s.delete(k)); continue; }
         if (!refs.has(k)) { if (!files.has(k)) await idb('readwrite', s => s.delete(k)); continue; }
         if (files.has(k)) continue;
         const blob = await idb('readonly', s => s.get(k)); if (blob) files.set(k, { blob, url: URL.createObjectURL(blob) });
@@ -95,6 +98,10 @@
   const snap = () => { const { sent, ...m } = msg(); return JSON.stringify({ m, sel }); };
   const stack = () => { const k = msg().id; if (!hist.has(k)) hist.set(k, { u: [], r: [] }); return hist.get(k); };
   function edit(fn, tag = '') {
+    if (inLive()) { // à plusieurs, Yjs garde l'historique : annuler ne touche que mes propres changements
+      try { fn(msg()); } catch { renderAll(); return toast('Ce bloc vient de changer chez quelqu\'un d\'autre.'); }
+      delete msg().raw; C.fixUrls(msg(), guild()); msg().updated = Date.now(); save(); if (!quiet) renderStage(); return;
+    }
     const h = stack(), now = Date.now(), before = snap();
     fn(msg()); delete msg().raw; C.fixUrls(msg(), guild());
     if (!(tag && tag === lastTag && now - lastAt < 1200)) { h.u.push(before); if (h.u.length > 200) h.u.shift(); }
@@ -103,6 +110,7 @@
   }
   let quiet = false;
   function travel(from, to) {
+    if (inLive()) return from === 'u' ? live.undo() : live.redo();
     const h = stack(); if (!h[from].length) return;
     h[to].push(snap()); const { m, sel: s } = JSON.parse(h[from].pop());
     Object.assign(msg(), m, { updated: Date.now() }); sel = s; lastTag = ''; save(); renderAll();
@@ -189,7 +197,7 @@
     const d = dest(), av = checkOpt().bot ? d.avatar : m.who.avatar.trim() || (d && d.avatar), a = $('#av'), key = av && C.okUrl(av) ? av : initial();
     if (a._k !== key) { a._k = key; a.replaceChildren(C.okUrl(key) ? el('img', { src: key, alt: '', referrerpolicy: 'no-referrer' }) : key); }
     $('#chan').textContent = m.channel || (d ? d.label.replace(/^#/, '') : 'ton-salon');
-    const h = stack(); $('#undo').disabled = !h.u.length; $('#redo').disabled = !h.r.length;
+    const h = inLive() ? { u: Array(live.undos), r: Array(live.redos) } : stack(); $('#undo').disabled = !h.u.length; $('#redo').disabled = !h.r.length; if (live) { renderPeers(); askImages(); live.here(); }
     issues = C.validate(m, checkOpt());
     const stops = issues.filter(i => i.level === 'stop' && !hole(i)).length, holes = C.holes(m).length, n = C.count(m), mt = $('#meter');
     mt.dataset.l = stops ? 'stop' : issues.length ? 'warn' : 'ok';
@@ -216,7 +224,8 @@
     renderStage(); renderInsp();
     if (narrow.matches) setPanel(sel || focus ? 'insp' : null);
     if (sel) { const e = document.querySelector(`.blk[data-id="${sel}"]`); if (e) e.scrollIntoView({ block: 'nearest', behavior: 'instant' }); }
-    if (focus && !narrow.matches) { const t = $('#insp textarea, #insp input'); if (t) t.focus({ preventScroll: true }); }
+    if (focus === 'bloc') { const e = document.querySelector(`.blk[data-id="${sel}"]`); if (e && !narrow.matches) { if (!e.hasAttribute('tabindex')) e.tabIndex = -1; e.focus({ preventScroll: true }); } }
+    else if (focus && !narrow.matches) { const t = $('#insp textarea, #insp input'); if (t) t.focus({ preventScroll: true }); }
   }
   function goHole(id, nth = 0) {
     select(id, true); const w = C.find(msg(), id); if (!w) return;
@@ -301,11 +310,14 @@
     if (justDragged || e.target.closest('#whobtn')) return;
     const b = e.target.closest('.blk'); if (!b) return select(null);
     const hole = e.target.closest('.d-hole'); if (hole) return goHole(b.dataset.id, [...b.querySelectorAll('.d-hole')].indexOf(hole));
-    select(b.dataset.id, true);
+    select(b.dataset.id, 'bloc');
   });
+  $('#scroll').addEventListener('dblclick', e => { const b = e.target.closest('.blk'); if (b) select(b.dataset.id, true); });
   $('#blocks').addEventListener('keydown', e => {
     const b = e.target.closest('.blk'); if (!b || e.target !== b) return; const id = b.dataset.id, foc = i => { const n = document.querySelector(`.blk[data-id="${i}"]`); if (n) n.focus(); };
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(id, true); }
+    // Écrire directement après un clic : la frappe part dans le texte du bloc.
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { if (sel !== id) select(id, 'bloc'); const t = $('#insp textarea.main, #insp input:not([type])'); if (t) { t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); } }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(id); foc(sel); }
     else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); step(id, e.key === 'ArrowUp' ? -1 : 1); foc(id); }
   });
@@ -370,7 +382,7 @@
     return [el('input', { type: 'datetime-local', class: 'in', value: v, 'aria-label': 'Date et heure', oninput: e => { v = e.target.value; draw(); } }), seg('Format', [['F', 'Complet'], ['D', 'Date'], ['t', 'Heure'], ['R', 'Dans...']], style, x => { style = x; draw(); }), out, btn('Insérer la date', () => isNaN(secs()) ? toast('Choisis une date valide.') : onpick(`<t:${secs()}:${style}>`))];
   }
   function textEditor(b) {
-    const ta = el('textarea', { spellcheck: 'true', 'aria-label': 'Texte du bloc', placeholder: 'Écris ici. Sélectionne un mot pour le mettre en gras.' }); ta.value = b.md;
+    const ta = el('textarea', { class: 'main', spellcheck: 'true', 'aria-label': 'Texte du bloc', placeholder: 'Écris ici. Sélectionne un mot pour le mettre en gras.' }); ta.value = b.md;
     const put = tag => edit(() => { const w = C.find(msg(), b.id); w.b.md = ta.value; }, tag || '');
     const wrap = (l, r = l) => { let [s, e] = [ta.selectionStart, ta.selectionEnd], t = ta.value; const on = t.slice(s - l.length, s) === l && t.slice(e, e + r.length) === r && !(l === '*' && t[s - 2] === '*' && t[s - 3] !== '*'); if (on) { ta.setRangeText('', e, e + r.length); ta.setRangeText('', s - l.length, s); ta.setSelectionRange(s - l.length, e - l.length); } else { const x = t.slice(s, e) || 'texte'; ta.setRangeText(l + x + r, s, e); ta.setSelectionRange(s + l.length, s + l.length + x.length); } ta.focus(); put(); };
     const prefix = p => { const t = ta.value, s = t.lastIndexOf('\n', ta.selectionStart - 1) + 1; let e = t.indexOf('\n', ta.selectionEnd); if (e < 0) e = t.length; const strip = /^(#{1,3} |-# |> |[-*] |\d+\. )/, L = t.slice(s, e).split('\n'), same = L.every((l, i) => l.startsWith(p === '1. ' ? i + 1 + '. ' : p)); const r = L.map((l, i) => (same ? '' : p === '1. ' ? i + 1 + '. ' : p) + l.replace(strip, '')).join('\n'); ta.setRangeText(r, s, e); ta.setSelectionRange(s + r.length, s + r.length); ta.focus(); put(); };
@@ -390,6 +402,7 @@
       put('t' + b.id);
     });
     ta.addEventListener('keydown', e => {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !ta.value && !e.repeat && b.type === 'text') { e.preventDefault(); return remove(b.id); }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && { b: 1, i: 1, u: 1 }[e.key.toLowerCase()]) { e.preventDefault(); wrap({ b: '**', i: '*', u: '__' }[e.key.toLowerCase()]); }
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && ta.selectionStart === ta.selectionEnd) {
         const p = ta.selectionStart, s = ta.value.lastIndexOf('\n', p - 1) + 1, m = /^(\s*)([-*]|\d+\.)\s(.*)$/.exec(ta.value.slice(s, p)); if (!m) return;
@@ -465,7 +478,7 @@
     const color = () => { const x = C.find(msg(), b.id); return x && x.card ? x.card.color : null; };
     const label = b.type === 'gallery' && b.items.length === 1 && b.items[0].kind === 'banner' ? 'Bannière' : KIND[b.type];
     box.append(el('div', { class: 'ihead' }, el('button', { type: 'button', class: 'crumb', onclick: () => select(w.card ? w.card.id : null, true) }, w.card ? 'Régler la carte et sa couleur' : 'Réglages du message'), el('div', { class: 'row' }, el('h2', {}, label), el('div', { class: 'tools' },
-      ib('up', 'Monter', () => step(b.id, -1), { disabled: !i && !w.card }), ib('down', 'Descendre', () => step(b.id, 1), { disabled: i === end && !w.card }), ib('copy', 'Dupliquer', () => duplicate(b.id)), ib('bin', 'Supprimer', () => remove(b.id))))));
+      ib('up', 'Monter', () => step(b.id, -1), { disabled: !i && !w.card }), ib('down', 'Descendre', () => step(b.id, 1), { disabled: i === end && !w.card }), ib('copy', 'Dupliquer', () => duplicate(b.id)), ib('bin', 'Supprimer', () => remove(b.id), { title: 'Supprimer (touche Suppr)' })))));
     if (b.type === 'text') box.append(textEditor(b));
     if (b.type === 'list') box.append(listEditor(b, get));
     if (b.type === 'section') {
@@ -505,7 +518,7 @@
 
   function renderMsgs() {
     $('#msgs').replaceChildren(...S.msgs.map(m => el('li', { class: m === msg() ? 'on' : '' }, el('button', { type: 'button', class: 'pick', 'aria-current': String(m === msg()), onclick: () => { S.cur = m.id; sel = null; save(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null); } }, el('i', { style: '--dot:' + dot(m) }), el('span', {}, el('b', {}, m.name), el('small', {}, sub(m)))),
-      el('div', { class: 'tools', style: 'flex-wrap:nowrap;gap:0' }, ib('copy', `Dupliquer ${m.name}`, () => { const c = C.cleanMessage({ ...JSON.parse(JSON.stringify(m)), id: '', name: (m.name + ' copie').slice(0, 80), sent: [] }); S.msgs.splice(S.msgs.indexOf(m) + 1, 0, c); S.cur = c.id; sel = null; save(); renderAll(); }), ib('bin', `Supprimer ${m.name}`, () => { const i = S.msgs.indexOf(m), cur = S.cur; S.msgs.splice(i, 1); if (!S.msgs.length) S.msgs.push(Templates.find(t => t.key === 'vide').build()); if (!S.msgs.some(x => x.id === S.cur)) S.cur = S.msgs[Math.max(0, i - 1)].id; sel = null; save(); renderAll(); toast(`« ${m.name} » supprimé ici. Rien n'a bougé sur Discord.`, 'Annuler', () => { S.msgs.splice(i, 0, m); S.cur = cur; save(); renderAll(); }); })))));
+      el('div', { class: 'tools', style: 'flex-wrap:nowrap;gap:0' }, ib('copy', `Dupliquer ${m.name}`, () => { const c = C.cleanMessage({ ...JSON.parse(JSON.stringify(m)), id: '', name: (m.name + ' copie').slice(0, 80), sent: [] }); S.msgs.splice(S.msgs.indexOf(m) + 1, 0, c); S.cur = c.id; sel = null; save(); renderAll(); }), ib('bin', `Supprimer ${m.name}`, () => { if (live && m.id === liveMid) leave(true); const i = S.msgs.indexOf(m), cur = S.cur; S.msgs.splice(i, 1); if (!S.msgs.length) S.msgs.push(Templates.find(t => t.key === 'vide').build()); if (!S.msgs.some(x => x.id === S.cur)) S.cur = S.msgs[Math.max(0, i - 1)].id; sel = null; save(); renderAll(); toast(`« ${m.name} » supprimé ici. Rien n'a bougé sur Discord.`, 'Annuler', () => { S.msgs.splice(i, 0, m); S.cur = cur; save(); renderAll(); }); })))));
   }
   function renderAll() {
     const sc = $('#screen'); sc.dataset.theme = S.prefs.theme; sc.classList.toggle('phone', S.prefs.phone);
@@ -853,6 +866,7 @@
     copy(url, lost.length ? `Lien copié, sans ${lost.length > 1 ? 'les images' : "l'image"} de ton PC.` : 'Lien copié. Il ouvre une copie du message.');
   }
   async function readHash() {
+    const dl = Live.parse(location.hash); if (dl) return joinLink(dl);
     // #relier=tickets:123... : un lien qui relie un salon en un clic, annulable.
     const r = /^#relier=([^:&]+):(\d{17,20})$/.exec(decodeURI(location.hash)); if (r) { history.replaceState(null, '', location.pathname + location.search); const h = 'salon ' + r[1].replace(/-/g, ' '); return Templates.salons[h] ? linkChan(h, r[2], Templates.salons[h]) : toast('Ce lien ne correspond à aucun salon connu.'); }
     const h = /^#m=([\w-]+)$/.exec(location.hash); if (!h) return; history.replaceState(null, '', location.pathname + location.search);
@@ -885,10 +899,78 @@
   }
   $('#json').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) try { await take(await f.text()); } catch (x) { toast(x.message); } });
 
+  /* ---------- travail à plusieurs ---------- */
+  let live = null, liveMid = '', stale = false, persistT;
+  const liveMsg = () => S.msgs.find(m => m.id === liveMid), inLive = () => live && live.ready && msg().id === liveMid;
+  const nick = () => (S.prefs.nick || '').trim() || 'Invité';
+  // Met à jour un champ en cours de frappe sans déplacer le curseur de façon absurde.
+  function patchText(ta, v) {
+    const o = ta.value; if (o === v) return; let a = 0; const n = Math.min(o.length, v.length); while (a < n && o[a] === v[a]) a++; let b = 0; while (b < n - a && o[o.length - 1 - b] === v[v.length - 1 - b]) b++;
+    const s = ta.selectionStart, e = ta.selectionEnd, y = ta.scrollTop, mv = p => p <= a ? p : p >= o.length - b ? p + v.length - o.length : a; ta.value = v; ta.setSelectionRange(mv(s), mv(e)); ta.scrollTop = y;
+  }
+  function applied(d) {
+    let m = liveMsg();
+    if (!m) { m = C.cleanMessage({ ...d, id: liveMid, blocks: d.blocks }); if (!m) return; S.msgs.unshift(m); S.cur = m.id; sel = null; save(); renderAll(); setPanel(null); closeDlg(); toast('Tu es dans le message. Vos changements se voient en direct.'); live.here(); return; }
+    const c = C.cleanMessage({ ...d, id: m.id }), was = JSON.stringify([sel && (C.find(m, sel) || {}).b, m.who, m.channel, m.silent, m.ping]), cur = m === msg(); if (!c) return;
+    Object.assign(m, { name: c.name, channel: c.channel, who: c.who, silent: c.silent, ping: c.ping, blocks: c.blocks, updated: Date.now() }); delete m.raw; save(); if (!cur) return renderMsgs();
+    if (document.activeElement !== $('#msgname')) $('#msgname').value = m.name;
+    const gone = sel && !C.find(m, sel); if (gone) { sel = null; if (dlg.classList.contains('studio-dlg')) { closeDlg(); toast('Ce bloc vient d\'être supprimé par quelqu\'un d\'autre.'); } }
+    renderStage(); if (kit.onFont && !gone) return kit.onFont();
+    if (!gone && was === JSON.stringify([sel && (C.find(m, sel) || {}).b, m.who, m.channel, m.silent, m.ping])) return;
+    const a = document.activeElement, w = sel && C.find(m, sel);
+    if (a && a.closest('#insp') && !gone) { if (a.matches('textarea.main') && w && w.b.md != null) patchText(a, w.b.md); else stale = true; } else renderInsp();
+  }
+  $('#insp').addEventListener('focusout', () => setTimeout(() => { if (stale && !(document.activeElement && document.activeElement.closest('#insp'))) { stale = false; renderInsp(); } }));
+  let typingAt = 0, typingT; $('#insp').addEventListener('input', () => { typingAt = Date.now(); if (live) { live.here(); clearTimeout(typingT); typingT = setTimeout(() => live && live.here(), 1600); } });
+  function join(room, key, mid, first, saved) {
+    liveMid = mid;
+    live = Live.Session(room, key, {
+      message: () => C.cleanMessage(liveMsg()) || { blocks: [], who: {} }, applied, who: () => ({ name: nick(), sel: msg().id === liveMid ? sel : '', typing: Date.now() - typingAt < 1500 }), change: () => { renderPeers(); if (dlg.dataset.k === 'share') paintShare(); },
+      hello: n => toast(`${n} vient d'arriver.`), persist: get => { clearTimeout(persistT); persistT = setTimeout(() => { if (live) idb('readwrite', s => s.put(get(), 'y:' + room)).catch(() => {}); }, 250); },
+      image: async ref => { const f = files.get(ref); if (!f) return null; if (f.blob.size < 6e5) return f.blob; if (f.blob.type === 'image/gif') return f.blob; const i = await createImageBitmap(f.blob), r = Math.min(1, 1600 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * r; c.height = i.height * r; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return new Promise(ok => c.toBlob(ok, 'image/webp', .88)); },
+      gotImage: async (ref, blob) => { if (files.has(ref)) return; files.set(ref, { blob, url: URL.createObjectURL(blob) }); try { await decode(ref); } catch { files.delete(ref); return; } idb('readwrite', s => s.put(blob, ref)).catch(() => {}); bcache.clear(); document.querySelectorAll('#blocks .blk').forEach(e => { e._h = null; }); renderStage(); if (kit.onFont) kit.onFont(); },
+    }, saved);
+    S.live = { room, key, mid }; save(); return live.start(first);
+  }
+  function leave(quietly) { if (!live) return; const r = live.room; live.stop(); live = null; delete S.live; save(); idb('readwrite', s => s.delete('y:' + r)).catch(() => {}); renderPeers(); renderStage(); if (!quietly) toast('Tu as quitté le direct. Le message reste ici.'); }
+  const liveURL = () => `${location.href.split(/[?#]/)[0]}#direct=${live.room}.${live.key}`;
+  const askImages = () => { if (!inLive()) return; for (const x of C.refs(liveMsg())) if (!files.has(x.ref)) live.want(x.ref); };
+  function renderPeers() {
+    const box = $('#peers'), on = live && liveMsg(); document.querySelectorAll('.blk.peer').forEach(e => { e.classList.remove('peer', 'typing'); e.removeAttribute('data-peer'); });
+    $('#share').textContent = live ? 'En direct' : 'Partager'; $('#share').classList.toggle('livebtn', !!live); if (!live) return box.replaceChildren();
+    const L = [...live.peers.values()]; box.replaceChildren(el('button', { type: 'button', class: 'pstate', 'data-s': live.on ? 'ok' : 'off', onclick: shareDlg, title: live.on ? 'Connecté' : 'Reconnexion...' }, live.on ? L.length ? `${L.length + 1} en direct` : 'Seul pour l\'instant' : 'Reconnexion...'), ...L.map(p => el('span', { class: 'pav', style: '--pc:' + p.color, title: p.name }, p.name[0].toUpperCase())));
+    if (on === msg()) for (const p of L) { const e = p.sel && [...document.querySelectorAll('#blocks .blk')].find(x => x.dataset.id === p.sel); if (e) { e.classList.add('peer'); e.classList.toggle('typing', p.typing); e.dataset.peer = p.typing ? p.name + ' écrit...' : p.name; e.style.setProperty('--pc', p.color); } }
+  }
+  function paintShare() {
+    const b = $('#livebox'); if (!b) return; if (b.contains(document.activeElement) && document.activeElement.matches('input')) return;
+    const me = input(S.prefs.nick || '', v => { S.prefs.nick = v.slice(0, 24); save(); if (live) live.here(); }, { maxlength: 24, placeholder: 'Ton prénom ou ton pseudo' });
+    if (!live) return b.replaceChildren(el('p', {}, `Ton pote ouvre le lien et vous modifiez « ${msg().name} » ensemble : chacun voit où l'autre clique et ce qu'il écrit.`), field('Ton nom, pour qu\'il te reconnaisse', me), btn('Démarrer le direct', async e => {
+      e.target.disabled = true; const { room, key } = Live.fresh(), m = msg(); delete m.raw; await join(room, key, m.id, C.cleanMessage(m)); renderPeers(); paintShare(); copy(liveURL(), 'Lien copié. Envoie-le à ton pote.');
+    }, 'go'));
+    const L = [...live.peers.values()];
+    b.replaceChildren(field('Lien à envoyer', el('input', { value: liveURL(), readonly: true, onfocus: e => e.target.select() })), el('div', { class: 'chips' }, btn('Copier le lien', () => copy(liveURL(), 'Lien copié. Envoie-le à ton pote.'), 'go'), btn('Quitter le direct', () => { leave(); paintShare(); })),
+      el('div', { class: 'who2' }, el('span', { class: 'pav', style: '--pc:var(--lit)' }, nick()[0].toUpperCase()), el('b', {}, nick() + ' (toi)'), ...L.flatMap(p => [el('span', { class: 'pav', style: '--pc:' + p.color }, p.name[0].toUpperCase()), el('b', {}, p.name)])), field('Ton nom', me),
+      el('p', { class: 'hint' }, live.on ? 'Toute personne qui a ce lien peut modifier le message. Le contenu est chiffré ; tes webhooks et ton bot ne sont jamais partagés.' : 'Connexion au relais... Si ça dure, ton réseau bloque peut-être les WebSockets.'));
+  }
+  function shareDlg() {
+    openDlg('Partager', [el('div', { class: 'item' }, el('h3', {}, live ? 'Vous êtes en direct' : 'Travailler à plusieurs, en direct'), el('div', { class: 'f', id: 'livebox', style: 'gap:14px' })), el('div', { class: 'item' }, el('h3', {}, 'Envoyer une copie'), el('p', { class: 'hint' }, 'Un lien qui ouvre une copie du message. Vos changements restent séparés.'), btn('Copier le lien de la copie', shareLink))]);
+    dlg.dataset.k = 'share'; dlg.addEventListener('close', () => { delete dlg.dataset.k; }, { once: true }); paintShare();
+  }
+  async function resume() {
+    const l = S.live; if (!l || live) return; if (!S.msgs.some(m => m.id === l.mid)) { delete S.live; return; }
+    let saved = null; try { saved = await idb('readonly', s => s.get('y:' + l.room)); } catch { /* reprise depuis les autres */ } await join(l.room, l.key, l.mid, null, saved || undefined); renderPeers();
+  }
+  function joinLink(p) {
+    history.replaceState(null, '', location.pathname + location.search); if (live && live.room === p.room) return; if (live) leave(true);
+    const go = async () => { closeDlg(); toast('Connexion...'); await join(p.room, p.key, C.uid(), null); renderPeers(); const w = live; setTimeout(() => { if (live === w && !w.ready) toast(w.on ? 'Personne n\'est là pour l\'instant. Je me synchronise dès que ton pote rouvre l\'outil.' : 'Le relais ne répond pas. Vérifie ta connexion.'); }, 9000); };
+    openDlg('Rejoindre le message', [el('p', {}, 'Quelqu\'un t\'invite à modifier un message Discord avec lui, en direct.'), field('Ton nom', input(S.prefs.nick || '', v => { S.prefs.nick = v.slice(0, 24); save(); }, { maxlength: 24, placeholder: 'Ton prénom ou ton pseudo', onkeydown: e => e.key === 'Enter' && go() }))], btn('Rejoindre', go, 'go'));
+    dlg.querySelector('.f input, input').focus();
+  }
+
   /* ---------- branchements ---------- */
   $('#undo').innerHTML = svg('undo'); $('#redo').innerHTML = svg('redo');
   $('#undo').onclick = () => travel('u', 'r'); $('#redo').onclick = () => travel('r', 'u');
-  $('#share').onclick = shareLink; $('#code').onclick = codeDlg; $('#send').onclick = () => sendDlg(); $('#new').onclick = newDlg; $('#import').onclick = importDlg; $('#backup').onclick = backup; $('#detect').onclick = pasteDlg; $('#show').onclick = () => showDlg(); $('#brand').onclick = brandDlg; $('#setup').onclick = setupDlg; $('#pubup').onclick = allDlg;
+  $('#share').onclick = shareDlg; $('#code').onclick = codeDlg; $('#send').onclick = () => sendDlg(); $('#new').onclick = newDlg; $('#import').onclick = importDlg; $('#backup').onclick = backup; $('#detect').onclick = pasteDlg; $('#show').onclick = () => showDlg(); $('#brand').onclick = brandDlg; $('#setup').onclick = setupDlg; $('#pubup').onclick = allDlg;
   $('#whobtn').onclick = () => select(null, true);
   $('#meter').onclick = () => { const s = issues.find(i => i.level === 'stop' && !hole(i)); if (s) return goIssue(s); if (C.holes(msg()).length) return fillDlg(); goIssue(issues.find(i => i.id)); };
   $('#msgname').addEventListener('input', e => edit(m => { m.name = e.target.value.trim() || 'Sans nom'; }, 'name')); $('#msgname').addEventListener('blur', e => e.target.value = msg().name); $('#msgname').addEventListener('keydown', e => e.key === 'Enter' && e.target.blur());
@@ -896,15 +978,18 @@
   const theme = seg('Thème de l\'aperçu', [['dark', 'Sombre'], ['ash', 'Cendre'], ['light', 'Clair']], null, v => { S.prefs.theme = v; save(); $('#screen').dataset.theme = v; }); const width = seg('Largeur de l\'aperçu', [['pc', 'Ordinateur'], ['tel', 'Téléphone']], null, v => { S.prefs.phone = v === 'tel'; save(); $('#screen').classList.toggle('phone', S.prefs.phone); });
   theme.classList.remove('full'); width.classList.remove('full'); theme.id = 'theme'; width.id = 'width'; $('#theme').replaceWith(theme); $('#width').replaceWith(width);
   $('#left').prepend(closer());
-  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { const t = b.dataset.tab; if (t === 'more') { setPanel(null); return openDlg('Plus', el('div', { class: 'menu' }, btn('Coller et détecter', pasteDlg, ''), btn('Voir les exemples', () => showDlg(), ''), btn('Style de mon serveur', brandDlg, ''), btn('Copier un lien de partage', () => { closeDlg(); shareLink(); }, ''), btn('Voir le code du bot', codeDlg, ''), btn('Importer un message', importDlg, ''), btn('Tout sauvegarder', () => { closeDlg(); backup(); }, ''), btn('Préparer mes salons', setupDlg, ''), btn('Tout publier', allDlg, ''))); } if (panel === t) return setPanel(null); if (t === 'insp') renderInsp(); setPanel(t); });
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { const t = b.dataset.tab; if (t === 'more') { setPanel(null); return openDlg('Plus', el('div', { class: 'menu' }, btn('Coller et détecter', pasteDlg, ''), btn('Voir les exemples', () => showDlg(), ''), btn('Style de mon serveur', brandDlg, ''), btn('Travailler à plusieurs, partager', shareDlg, ''), btn('Voir le code du bot', codeDlg, ''), btn('Importer un message', importDlg, ''), btn('Tout sauvegarder', () => { closeDlg(); backup(); }, ''), btn('Préparer mes salons', setupDlg, ''), btn('Tout publier', allDlg, ''))); } if (panel === t) return setPanel(null); if (t === 'insp') renderInsp(); setPanel(t); });
   narrow.addEventListener('change', () => setPanel(null));
   addEventListener('keydown', e => {
     if (dlg.open) return; const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (mod && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); const t = document.activeElement && document.activeElement.closest('#insp textarea'); k === 'y' || e.shiftKey ? travel('r', 'u') : travel('u', 'r'); if (t) { const n = $('#insp textarea'); if (n) { n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } } }
+    // Suppr efface le bloc choisi, sauf quand on est en train d'écrire.
+    if (e.key === 'Delete' && sel && !(e.target.closest && e.target.closest('input,textarea,select,.blk,.msgs'))) { e.preventDefault(); remove(sel); }
+    if (e.key === 'Delete' && e.target.closest && e.target.closest('.msgs .pick')) { e.preventDefault(); e.target.closest('li').querySelectorAll('.tools .icon')[1].click(); }
     if (e.key === 'Escape') { if (panel) setPanel(null); else if (sel) { const id = sel; select(null); const n = document.querySelector(`.blk[data-id="${id}"]`); if (n && n.tabIndex === 0) n.focus({ preventScroll: true }); } }
   });
   const kit = {
-    C, el, btn, ib, seg, field, input, check, svg, pic, toast, openDlg, dlg, edit, travel, stack, files, storeFile, decode, pickFile, need, emojiGrid, download, renderAll, draw: drawMedia, onFont: null,
+    C, el, btn, ib, seg, field, input, check, svg, pic, toast, openDlg, dlg, edit, travel, stack: () => inLive() ? { u: Array(live.undos), r: Array(live.redos) } : stack(), files, storeFile, decode, pickFile, need, emojiGrid, download, renderAll, draw: drawMedia, onFont: null,
     tones: (m, c) => Banner.tones(m, c, image), colors: brandColors, brandLogo: () => image(S.brand.logo) ? S.brand.logo : '', quiet: v => { quiet = v; },
     spread: L => { closeDlg(); bulk(() => S.msgs.forEach(m => { for (const x of C.medias(m)) if (x.m.kind === 'banner') studio.wear(x.m, L); }), 'Style appliqué à toutes tes bannières.'); },
   };
@@ -920,5 +1005,5 @@
   const again = () => { bcache.clear(); renderAll(); };
   Promise.all(['800 expanded 90px Archivo', '500 30px Archivo'].map(f => document.fonts.load(f, 'Règlé'))).then(again, () => {});
   addEventListener('hashchange', readHash);
-  loadFiles().then(() => { if (files.size) renderAll(); if (location.hash === '#exemples' || (S.prefs.seen !== 1 && !location.hash)) { S.prefs.seen = 1; save(); if (location.hash) history.replaceState(null, '', location.pathname + location.search); showDlg(); } if (location.hash === '#salons') { history.replaceState(null, '', location.pathname + location.search); setupDlg(); } return readHash(); });
+  loadFiles().then(() => { resume(); if (files.size) renderAll(); if (location.hash === '#exemples' || (S.prefs.seen !== 1 && !location.hash && !S.live)) { S.prefs.seen = 1; save(); if (location.hash) history.replaceState(null, '', location.pathname + location.search); showDlg(); } if (location.hash === '#salons') { history.replaceState(null, '', location.pathname + location.search); setupDlg(); } return readHash(); });
 })();

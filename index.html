@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src https: data: blob:; connect-src https://discord.com https://cdn.discordapp.com https://media.discordapp.net blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src https: data: blob:; connect-src wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 https://discord.com https://cdn.discordapp.com https://media.discordapp.net blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Enseigne, l'éditeur de messages Discord</title>
 <meta name="description" content="Compose tes règles, annonces et parrainages en cliquant sur le message, puis envoie-le sur ton serveur.">
 <meta name="theme-color" content="#1b1d33">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23232544'/%3E%3Cpath d='M9 8v16' stroke='%23a9b1ff' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M16 10h8M16 16h6M16 22h8' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header class="top">
@@ -38,6 +38,7 @@
     <div class="view">
       <div class="seg" id="theme" role="group" aria-label="Thème de l'aperçu"></div>
       <div class="seg" id="width" role="group" aria-label="Largeur de l'aperçu"></div>
+      <div class="peers" id="peers" aria-live="polite"></div>
       <button class="meter" id="meter"></button>
     </div>
     <div class="light" aria-hidden="true"></div>
@@ -66,11 +67,13 @@
 <input type="file" id="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden multiple>
 <input type="file" id="json" accept=".json,application/json" hidden>
 <noscript><p class="noscript">Enseigne a besoin de JavaScript pour afficher l'aperçu.</p></noscript>
-<script src="core.js?v=8"></script>
-<script src="templates.js?v=8"></script>
-<script src="detect.js?v=8"></script>
-<script src="banner.js?v=8"></script>
-<script src="studio.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="core.js?v=9"></script>
+<script src="templates.js?v=9"></script>
+<script src="detect.js?v=9"></script>
+<script src="banner.js?v=9"></script>
+<script src="studio.js?v=9"></script>
+<script src="vendor/yjs.js?v=9"></script>
+<script src="live.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

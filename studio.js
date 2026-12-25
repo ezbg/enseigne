@@ -21,7 +21,7 @@
       function paint() {
         if (queued) return; queued = true;
         requestAnimationFrame(() => {
-          queued = false; if (!art.isConnected) return; const m = get(), d = K.draw(m, color()); cv.width = d.width; cv.height = d.height; cv.getContext('2d').drawImage(d, 0, 0); art.style.aspectRatio = `${d.width}/${d.height}`;
+          queued = false; if (!art.isConnected) return; let m; try { m = get(); m.title; } catch { return K.dlg.close(); } const d = K.draw(m, color()); cv.width = d.width; cv.height = d.height; cv.getContext('2d').drawImage(d, 0, 0); art.style.aspectRatio = `${d.width}/${d.height}`;
           const want = Object.keys(d.boxes); if (!want.includes(pick)) pick = 'text';
           for (const h of [...over.children]) if (!want.includes(h.dataset.k)) h.remove();
           for (const k of want) { let h = over.querySelector(`[data-k="${k}"]`); if (!h) { h = handle(k); over.append(h); } const [x, y, w, z] = d.boxes[k]; h.style.cssText = `left:${x / W * 100}%;top:${y / d.height * 100}%;width:${w / W * 100}%;height:${z / d.height * 100}%`; h.classList.toggle('on', k === pick); }
