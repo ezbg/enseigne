@@ -25,7 +25,7 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 <td width="25%"><img src="docs/exemple-ticket.jpg" alt="Exemple : ouvrir un ticket"></td>
 </tr></table>
 
-[Voir les neuf exemples dans l'outil](https://ezbg.github.io/enseigne/#exemples)
+[Voir les dix exemples dans l'outil](https://ezbg.github.io/enseigne/#exemples)
 
 ## Ce que ça fait
 

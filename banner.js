@@ -200,7 +200,7 @@
   /* Mur de boutiques : une tuile par boutique, dessinée depuis la liste. */
   function wall(spec, color) {
     // Les titres de la liste deviennent des rayons ; au delà de 24 boutiques, une tuile « + N » résume le reste.
-    const total = spec.rows.filter(r => r.st !== 'head').length, cap = total > 24 ? 23 : 24, cols = total <= 4 ? 2 : total <= 9 ? 3 : 4, G = 16, P = 28, HD = 62, th = cols === 2 ? 170 : 148, tw = (W - P * 2 - G * (cols - 1)) / cols;
+    const total = spec.rows.filter(r => r.st !== 'head').length, cap = total > 24 ? 23 : 24, cols = total <= 4 ? 2 : total <= 9 && total !== 8 ? 3 : 4, G = 16, P = 28, HD = 62, plain = spec.rows.every(r => r.st === 'head' || r.st === 'ok' && !r.deal.trim()), th = plain ? 104 : cols === 2 ? 170 : 148, ny = plain ? .52 : .34, tw = (W - P * 2 - G * (cols - 1)) / cols;
     // Des rayons presque vides font des trous : sous 2,5 boutiques par titre, l'ordre et les icônes suffisent.
     const aisles = spec.rows.filter(r => r.st === 'head').length * 2.5 <= total; const cells = []; let cx = 0, cy = P, used = 0; const line = () => { if (cx) { cx = 0; cy += th + G; } };
     const put = o => { cells.push({ ...o, u: P + cx * (tw + G), v: cy }); if (++cx === cols) line(); };
@@ -217,8 +217,8 @@
       x.globalAlpha = off ? .5 : 1; x.fillStyle = tile; x.beginPath(); x.roundRect(u, v, tw, th, 20); x.fill();
       if (r.st === 'new') { x.strokeStyle = a; x.lineWidth = 4; x.stroke(); }
       x.textAlign = 'left'; x.textBaseline = 'middle';
-      if (ic) { x.font = '36px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; x.fillStyle = '#fff'; x.fillText(r.icon, u + 20, v + th * .34); }
-      x.fillStyle = ink; fit(name, s => css(spec.font, s), cols === 2 ? 46 : 34, tw - 40 - ic); x.fillText(name, u + 20 + ic, v + th * .34);
+      if (ic) { x.font = '36px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; x.fillStyle = '#fff'; x.fillText(r.icon, u + 20, v + th * ny); }
+      x.fillStyle = ink; fit(name, s => css(spec.font, s), cols === 2 ? 46 : plain ? 38 : 34, tw - 40 - ic); x.fillText(name, u + 20 + ic, v + th * ny);
       if (deal) { fit(deal, s => `700 ${s}px Archivo, Arial, sans-serif`, cols === 2 ? 32 : 26, tw - 72); const w = x.measureText(deal).width + 32, hh = cols === 2 ? 52 : 44; x.fillStyle = off ? ink : a; x.beginPath(); x.roundRect(u + 18, v + th - hh - 18, w, hh, hh / 2); x.fill(); x.fillStyle = off ? tile : A.l > .62 ? '#101114' : '#ffffff'; x.fillText(deal, u + 34, v + th - 18 - hh / 2 + 2); }
       if (r.st === 'new') { x.font = '700 18px Archivo, Arial'; x.fillStyle = ink; x.textAlign = 'right'; x.fillText('Nouveau', u + tw - 20, v + th - 40); }
       x.globalAlpha = 1;

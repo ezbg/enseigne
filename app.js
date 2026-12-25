@@ -603,7 +603,7 @@
 
   /* ---------- vitrine : des exemples finis, présentés comme sur un vrai serveur ---------- */
   function showDlg(start) {
-    const order = ['fonctionnement', 'boutiques', 'gratuite', 'ticket', 'regles', 'parrainage', 'bienvenue', 'annonce', 'faq'].map(k => Templates.find(t => t.key === k)), mineFirst = order.slice(0, 4); let cur = order.find(t => t.key === start) || order[0], mine = S.brand.look >= 0;
+    const order = ['fonctionnement', 'boutiques', 'gratuite', 'ticket', 'top', 'regles', 'parrainage', 'bienvenue', 'annonce', 'faq'].map(k => Templates.find(t => t.key === k)), mineFirst = order.slice(0, 4); let cur = order.find(t => t.key === start) || order[0], mine = S.brand.look >= 0;
     const all = { ...Templates.demo, ...Object.fromEntries(DEMO.map(d => [d.h, `<#${d.id}>`])) };
     const full = t => { const m = t.build(); fillIn(m, all, '100000000000000000'); return mine ? dress(m) : m; };
     const side = el('nav', { class: 'vside', 'aria-label': 'Salons' }), body = el('div', { class: 'vbody', tabindex: 0, 'aria-label': 'Exemple' }), top = el('div', { class: 'chan' }), scr = el('div', { class: 'screen vscreen', 'data-theme': S.prefs.theme }, side, el('div', { class: 'vmain' }, top, body));
@@ -626,7 +626,7 @@
   // Un modèle jamais touché est remplacé par le nouveau message du même salon, pas doublé.
   const welcome = list => { const ch = new Set(list.map(m => m.channel).filter(Boolean)); S.msgs = S.msgs.filter(m => !(m.raw && !m.sent.length && ch.has(m.channel))); S.msgs.unshift(...list); };
   function setupDlg() {
-    const list = ['fonctionnement', 'boutiques', 'gratuite', 'ticket', 'regles', 'parrainage', 'bienvenue', 'annonce', 'faq'].map(k => Templates.find(t => t.key === k)), on = new Set(['fonctionnement', 'boutiques', 'gratuite', 'ticket']), ans = { ...S.answers };
+    const list = ['fonctionnement', 'boutiques', 'gratuite', 'ticket', 'top', 'regles', 'parrainage', 'bienvenue', 'annonce', 'faq'].map(k => Templates.find(t => t.key === k)), on = new Set(['fonctionnement', 'boutiques', 'gratuite', 'ticket']), ans = { ...S.answers };
     let col = null, motif = null, t;
     const chosen = () => list.filter(p => on.has(p.key));
     const build = () => chosen().map(p => { const m = p.build(); fillIn(m, ans); if (!col && !motif) dress(m); else dress(m, null); for (const b of m.blocks) if (col && b.type === 'card') b.color = col; if (motif) for (const x of C.medias(m)) if (x.m.kind === 'banner') x.m.motif = motif; return m; });
@@ -1005,5 +1005,5 @@
   const again = () => { bcache.clear(); renderAll(); };
   Promise.all(['800 expanded 90px Archivo', '500 30px Archivo'].map(f => document.fonts.load(f, 'Règlé'))).then(again, () => {});
   addEventListener('hashchange', readHash);
-  loadFiles().then(() => { resume(); if (files.size) renderAll(); if (location.hash === '#exemples' || (S.prefs.seen !== 1 && !location.hash && !S.live)) { S.prefs.seen = 1; save(); if (location.hash) history.replaceState(null, '', location.pathname + location.search); showDlg(); } if (location.hash === '#salons') { history.replaceState(null, '', location.pathname + location.search); setupDlg(); } return readHash(); });
+  loadFiles().then(() => { resume(); if (files.size) renderAll(); if (/^#exemples(=\w+)?$/.test(location.hash) || (S.prefs.seen !== 1 && !location.hash && !S.live)) { S.prefs.seen = 1; save(); const [, k] = location.hash.split('='); if (location.hash) history.replaceState(null, '', location.pathname + location.search); showDlg(k); } if (location.hash === '#salons') { history.replaceState(null, '', location.pathname + location.search); setupDlg(); } return readHash(); });
 })();

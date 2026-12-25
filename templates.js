@@ -38,6 +38,27 @@
         text("-# Les réductions peuvent changer : le prix donné dans ton ticket fait foi."),
       ]),
     ]),
+    T('top', 'Top boutiques', '🔥・top-boutiques', 'Les boutiques des 15 à 25 ans, rangées par rayon', () => {
+      const rayon = (color, bg, title, names) => card(color, [text('## ' + title), Object.assign(list(), { view: 'image', look: { bg, accent: color, ink: null, font: 'normal' }, rows: names.split('|').map(name => ({ st: 'ok', name, deal: '', icon: '' })) })]);
+      return [
+        card('#ff3d81', [
+          gallery([B('Top boutiques', 'Tes marques, rangées par rayon', 'faisceau', { size: 'l', bg: '#2a0a3d', bg2: '#ff3d81', accent: '#ff3d81', ink: '#ffffff', round: 30, font: 'affiche', upper: true, tsize: 104, fx: 'ombre', stickers: [st('👟', 1035, 190, 215, -12), st('🎧', 1105, 400, 124, 12), st('🔥', 890, 410, 100, -8)] })]),
+          text("### Tout ce que tu commandes déjà, au même endroit\nTrouve ta boutique, puis envoie ton panier en ticket."),
+        ]),
+        rayon('#ff6b35', '#2b120a', '👟 Baskets et sport', "Nike|Adidas|JD Sports|Courir|Salomon|Asics|ON Running|Puma|Wethenew|Gymshark|Hoka|Decathlon"),
+        rayon('#b57bff', '#1c1030', '👕 Mode', "Zara|H&M|Zalando|Asos|Bershka|Pull & Bear|Stradivarius|Mango|Uniqlo|Shein|Levi's|Massimo Dutti"),
+        rayon('#ffd166', '#29210a', '🧢 Marques et streetwear', "Ralph Lauren|Lacoste|Carhartt|Stussy|Ami Paris|Maison Kitsuné|Jacquemus|Stone Island|Tommy Hilfiger|Calvin Klein|Supreme|Arc'teryx"),
+        rayon('#3ea6ff', '#0a1c30', '🎧 Tech et gaming', "Apple|Back Market|Sony|JBL|Dyson|Dreame|Bose|Logitech|Secretlab|DJI|GoPro|Micromania"),
+        rayon('#ff7ab6', '#2d0f1f', '💄 Beauté et parfums', "Sephora|Nocibé|Rituals|Huda Beauty|The Ordinary|MAC|Lancôme|ghd"),
+        rayon('#5fe0d0', '#0a2523', '💍 Bijoux et lunettes', "Pandora|Swarovski|Histoire d'Or|Ray-Ban|Casio|Oakley|Meller|Claire's"),
+        rayon('#6fdc6f', '#0e240f', '🛒 Shopping et cadeaux', "Amazon|AliExpress|Temu|Rakuten|Veepee|Showroomprivé|Lego|Jellycat"),
+        card('#ff3d81', [
+          text("## Ta boutique n'est pas là ?\nIl y en a beaucoup d'autres. Demande la tienne en ticket."),
+          buttons([button('Ouvrir un ticket', '[[salon tickets]]', '🎫'), button('Comment ça marche', '[[salon comment ça marche]]', '📖')]),
+          text("-# Serveur indépendant, sans lien avec les marques citées."),
+        ]),
+      ];
+    }),
     T('gratuite', 'Commande gratuite', '🎁・commande-gratuite', 'Comment gagner une commande offerte', () => [
       card('#ffb020', [
         gallery([B('Commande gratuite', 'Offerte, pour de vrai', 'faisceau', { size: 'l', bg: '#ffb020', accent: '#ff5a1f', ink: '#2a1200', round: 30, font: 'affiche', upper: true, tsize: 112, stickers: [st('🎁', 1000, 235, 270, -8), st('🎉', 832, 405, 100, -14), st('⭐', 1130, 92, 84, 18)] })]),
