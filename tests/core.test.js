@@ -49,4 +49,5 @@ for (const t of T) { const m = t.build(), a = { ...T.demo, ...Object.fromEntries
 console.log('ok vitrine');
 // bouton vers un salon écrit en mention ou en identifiant
 { const m = M(C.make.buttons([C.make.button('a', `<#${id}>`), C.make.button('b', id), C.make.button('c', 'https://a.fr')])); A.match(lv(m), /il manque juste ton serveur/); A(!/https:\/\//.test(lv(m))); A.equal(C.fixUrls(m, ''), 0); A.equal(C.fixUrls(m, '999999999999999999'), 2); A.equal(lv(m), ''); A.equal(m.blocks[0].items[0].url, `https://discord.com/channels/999999999999999999/${id}`); A.equal(m.blocks[0].items[2].url, 'https://a.fr'); }
+{ const m = C.cleanMessage({ blocks: [{ type: 'text', md: 'a' }, { type: 'card', items: [{ type: 'text', md: 'b' }] }] }); for (const { b } of C.walk(m)) A.equal(typeof b.id, 'string', 'bloc importé sans identifiant'); }
 console.log('ok boutons vers un salon');

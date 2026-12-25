@@ -36,6 +36,7 @@ Rien à installer et aucun compte : tout reste dans ton navigateur.
 | **Un vrai studio de bannières** | 14 fonds, 11 polices, effets, logo, emojis, photo, cadre. Tu déplaces tout à la souris sur l'image. **Mélanger** propose 12 idées à la fois. |
 | **Une liste de boutiques vivante** | Environ 250 enseignes reconnues, rangées par catégorie. En texte, ou en mur d'images qui se redessine tout seul. |
 | **Plusieurs salons d'un coup** | Réponds une fois aux questions, les messages sortent remplis dans le même style. |
+| **Une image par boutique** | Dans la liste, Ajouter des logos : choisis tous tes fichiers, `nike.png` va sur Nike. Copier une image puis Ctrl+V sur la ligne marche aussi. |
 | **À plusieurs en direct** | Partager, Démarrer le direct, envoie le lien à ton pote : vous modifiez le même message en même temps et chacun voit où l'autre écrit. |
 | **Tu cliques sur le message** | L'aperçu est l'éditeur. Un contrôle signale lien oublié, texte trop long ou case vide avant l'envoi. |
 | **Modifier après publication** | Le même message se met à jour, sans repost. **Tout publier** envoie seulement ce qui a changé. |

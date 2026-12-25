@@ -17,6 +17,7 @@
     return e;
   };
   const I = {
+    pic: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="m5 17 5-5 4 4 2-2 3 3M15 9.5h.01"/>',
     undo: '<path d="M4 9h11a5 5 0 0 1 0 10h-5M8 5 4 9l4 4"/>', redo: '<path d="M20 9H9a5 5 0 0 0 0 10h5M16 5l4 4-4 4"/>',
     up: '<path d="m6 14 6-6 6 6"/>', down: '<path d="m6 10 6 6 6-6"/>', bin: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>', copy: '<path d="M9 9h11v11H9zM5 15H4V4h11v1"/>',
     ext: '<path d="M14 5h5v5M19 5l-9 9M17 14v5H5V7h5"/>', list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>', quote: '<path d="M5 5v14M10 8h9M10 12h9M10 16h6"/>', link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
@@ -82,7 +83,7 @@
   // Une photo de fond doit être décodée d'avance : le dessin de la bannière est immédiat.
   async function decode(ref) { const f = files.get(ref); if (f && !f.img) f.img = await createImageBitmap(f.blob); }
   const image = ref => (files.get(ref) || {}).img;
-  const drawMedia = (m, color, bare) => m.kind === 'wall' ? Banner.wall(m, color) : m.kind === 'badge' ? Banner.badge(m, color) : Banner.draw(m, color, bare, image);
+  const drawMedia = (m, color, bare) => m.kind === 'wall' ? Banner.wall(m, color, image) : m.kind === 'badge' ? Banner.badge(m, color) : Banner.draw(m, color, bare, image);
   // Les polices de titre se chargent à la demande, puis les images se redessinent.
   const asked = new Map(); let onFont = null;
   const need = f => { if (!asked.has(f)) asked.set(f, document.fonts.load(Banner.css(f, 60), 'Aéç').then(() => { clearTimeout(need.t); need.t = setTimeout(() => { bcache.clear(); renderStage(); if (onFont) onFont(); if (kit.onFont) kit.onFont(); }, 30); }, () => {})); return asked.get(f); };
@@ -119,7 +120,7 @@
   /* ---------- aperçu ---------- */
   const bcache = new Map();
   function bannerURL(m, color) {
-    need(m.font || 'normal'); const k = JSON.stringify([{ ...m, alt: 0, spoiler: 0 }, color, m.kind === 'banner' && [m.photo, m.logo, ...m.stickers.map(s => s.ref)].map(r => !!r && !!image(r))]);
+    need(m.font || 'normal'); const k = JSON.stringify([{ ...m, alt: 0, spoiler: 0 }, color, (m.kind === 'banner' ? [m.photo, m.logo, ...m.stickers.map(s => s.ref)] : m.kind === 'wall' ? m.rows.map(r => r.pic) : []).map(r => !!r && !!image(r))]);
     if (!bcache.has(k)) { if (bcache.size > 60) bcache.delete(bcache.keys().next().value); bcache.set(k, drawMedia(m, color).toDataURL('image/webp', .92)); }
     return bcache.get(k);
   }
@@ -450,6 +451,14 @@
     const az = l => l.sort((a, z) => a.name.localeCompare(z.name, 'fr'));
     // Les titres restent en place, chaque partie est triée séparément.
     const sorted = l => { const g = [[]]; for (const r of l) r.st === 'head' ? g.push([r]) : g[g.length - 1].push(r); return g.flatMap(x => x[0] && x[0].st === 'head' ? [x[0], ...az(x.slice(1))] : az(x)); };
+    const flat = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const setPic = async (i, file) => { const f = file.ref ? file : await storeFile(file, file.name); try { await decode(f.ref); } catch { throw new Error(`« ${f.name} » est illisible.`); } if (!rows()[i]) return; edit(() => { rows()[i].pic = f.ref; get().view = 'image'; }, 'logos'); draw(); };
+    // Plusieurs fichiers d'un coup : « nike-logo.png » va tout seul sur la ligne Nike.
+    let lost = [], hits = 0, lostT; const place = async f => {
+      const n = flat(f.name.replace(/\.\w+$/, '')), i = rows().map((r, k) => [flat(r.name), k, r.st]).filter(([a, , st]) => st !== 'head' && a.length > 1 && n.includes(a)).sort((a, z) => z[0].length - a[0].length).map(a => a[1])[0];
+      if (i == null) lost.push(f.name); else try { await setPic(i, f); hits++; } catch { lost.push(f.name); }
+      clearTimeout(lostT); lostT = setTimeout(() => { toast(`${hits} ${plural(hits, 'image placée', 'images placées')}.${lost.length ? ` Pas de boutique trouvée pour ${lost.slice(0, 3).join(', ')}${lost.length > 3 ? '...' : ''} : renomme le fichier avec le nom de la boutique.` : ''}`); lost = []; hits = 0; }, 400);
+    };
     const draw = focus => {
       const ta = el('textarea', { style: 'min-height:110px', placeholder: 'Amazon 30 %\nZara : 50 %\nIkea : en pause\nMode :' }); ta.value = C.listText(get());
       const put = (i, k, v) => edit(() => { const r = rows()[i], auto = (Detect.shop(r.name) || {}).icon || ''; r[k] = v; if (k === 'name' && r.icon === auto) r.icon = (Detect.shop(v) || {}).icon || ''; }, 'l' + i + k), act = fn => { edit(() => fn(rows())); draw(); };
@@ -457,13 +466,14 @@
       const L = get(), look = k => el('input', { type: 'color', class: 'in', value: L.look[k] || (k === 'bg' ? '#22232b' : (C.find(msg(), b.id).card || {}).color || '#5865f2'), 'aria-label': k === 'bg' ? 'Fond du mur' : 'Couleur du mur', oninput: e => edit(() => { get().look[k] = e.target.value; }, 'w' + k) });
       box.replaceChildren(
         el('div', { class: 'f' }, el('span', {}, 'Affichage'), seg('Affichage', [['texte', 'Texte'], ['image', 'Mur en image']], L.view, v => { edit(() => { get().view = v; }); draw(); }), L.view === 'texte' ? seg('Style des lignes', [['pastilles', '🟢 État'], ['emojis', '👟 Catégorie'], ['simple', 'Simple']], L.style, v => edit(() => { get().style = v; get().rows = Detect.enrich(get().rows); })) : el('div', { class: 'pals' }, look('accent'), look('bg'), el('select', { class: 'in', 'aria-label': 'Lettres du mur', onchange: e => edit(() => { get().look.font = e.target.value; }) }, Object.entries(Banner.FONTS).map(([k, f]) => el('option', { value: k, selected: k === (L.look.font || 'normal') }, f[0]))))),
-        el('div', { class: 'shops' }, rows().map((r, i) => el('div', { class: 'shop' },
+        el('div', { class: 'shops' }, rows().map((r, i) => el('div', { class: 'shop', onpaste: e => { const f = r.st !== 'head' && [...e.clipboardData.files].find(f => /^image\//.test(f.type)); if (!f) return; e.preventDefault(); e.stopPropagation(); setPic(i, f).catch(x => toast(x.message)); } },
           input(r.name, v => put(i, 'name', v), { class: 'in name', placeholder: r.st === 'head' ? 'Titre de la partie' : 'Boutique', 'aria-label': `Nom de la ligne ${i + 1}`, maxlength: 100 }),
           r.st !== 'head' && input(r.deal, v => put(i, 'deal', v), { class: 'in deal', placeholder: r.st === 'pause' ? 'en pause' : 'Réduction', 'aria-label': `Réduction de la ligne ${i + 1}`, maxlength: 200, onkeydown: e => { if (e.key === 'Enter') insert(i + 1); } }),
           el('select', { class: 'in', 'aria-label': `État de la ligne ${i + 1}`, onchange: e => { put(i, 'st', e.target.value); draw(); } }, [['ok', '🟢 Dispo'], ['new', '🆕 Nouveau'], ['pause', '🟠 En pause'], ['head', 'Titre']].map(([v, t]) => el('option', { value: v, selected: v === r.st }, t))),
-          el('div', { class: 'tools' }, ib('up', `Monter la ligne ${i + 1}`, () => act(l => l.splice(i - 1, 0, l.splice(i, 1)[0])), { disabled: !i }), ib('bin', `Supprimer la ligne ${i + 1}`, () => act(l => l.splice(i, 1))))))),
-        el('div', { class: 'row', style: 'justify-content:flex-start' }, btn('Ajouter une boutique', () => insert(rows().length)), rows().length > 1 && [btn('Ranger par catégorie', () => act(l => l.splice(0, l.length, ...Detect.byCategory([...l])))), btn('Trier de A à Z', () => act(l => l.splice(0, l.length, ...sorted([...l]))))]),
-        el('details', { open: !rows().length }, el('summary', {}, "Coller ma liste d'un coup"), el('div', { class: 'f' }, ta, el('p', { class: 'hint' }, 'Une boutique par ligne, avec sa réduction. Une ligne qui finit par deux points devient un titre.'), btn('Utiliser cette liste', () => { const l = C.parseList(ta.value); if (!l.length) return ta.focus(); edit(() => { get().rows = Detect.enrich(l); }); draw(); }))),
+          el('div', { class: 'tools' }, r.st !== 'head' && (r.pic ? el('button', { type: 'button', class: 'icon', title: 'Retirer l\'image', 'aria-label': `Retirer l'image de ${r.name || 'la ligne ' + (i + 1)}`, onclick: () => act(l => { delete l[i].pic; }) }, files.has(r.pic) ? el('img', { src: files.get(r.pic).url, alt: '', class: 'mini' }) : '×') : ib('pic', `Ajouter une image à ${r.name || 'la ligne ' + (i + 1)}`, () => pickFile(f => setPic(i, f)))), ib('up', `Monter la ligne ${i + 1}`, () => act(l => l.splice(i - 1, 0, l.splice(i, 1)[0])), { disabled: !i }), ib('bin', `Supprimer la ligne ${i + 1}`, () => act(l => l.splice(i, 1))))))),
+        el('div', { class: 'row', style: 'justify-content:flex-start' }, btn('Ajouter une boutique', () => insert(rows().length)), rows().length > 0 && btn('Ajouter des logos', () => pickFile(place, true)), rows().length > 1 && [btn('Ranger par catégorie', () => act(l => l.splice(0, l.length, ...Detect.byCategory([...l])))), btn('Trier de A à Z', () => act(l => l.splice(0, l.length, ...sorted([...l]))))]),
+        rows().length > 0 && el('p', { class: 'hint' }, 'Logos : choisis tous tes fichiers d\'un coup, « nike.png » va sur Nike. Ou copie une image, clique dans le nom de la boutique et fais Ctrl+V.'),
+        el('details', { open: !rows().length }, el('summary', {}, "Coller ma liste d'un coup"), el('div', { class: 'f' }, ta, el('p', { class: 'hint' }, 'Une boutique par ligne, avec sa réduction. Une ligne qui finit par deux points devient un titre.'), btn('Utiliser cette liste', () => { const l = C.parseList(ta.value); if (!l.length) return ta.focus(); edit(() => { const old = new Map(rows().filter(r => r.pic).map(r => [flat(r.name), r.pic])); get().rows = Detect.enrich(l).map(r => old.has(flat(r.name)) ? { ...r, pic: old.get(flat(r.name)) } : r); }); draw(); }))),
         el('p', { class: 'cnt', 'data-count': b.id }));
       if (focus != null) { const n = box.querySelectorAll('.shop .name')[focus]; if (n) n.focus(); }
     };

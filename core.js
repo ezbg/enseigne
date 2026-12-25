@@ -50,13 +50,13 @@
   // Les identifiants survivent au nettoyage : c'est ce qui permet de travailler à plusieurs sur les mêmes blocs.
   function cleanBlock(b, inCard, seen = new Set()) {
     if (!b || typeof b !== 'object') return null;
-    const id = ID.test(b.id) && !seen.has(b.id) ? b.id : uid(); seen.add(id);
+    const id = typeof b.id === 'string' && ID.test(b.id) && !seen.has(b.id) ? b.id : uid(); seen.add(id);
     switch (b.type) {
       case 'card': return inCard ? null : { id, type: 'card', color: hex(b.color), spoiler: !!b.spoiler, items: arr(b.items).map(x => cleanBlock(x, true, seen)).filter(Boolean) };
       case 'text': return { id, type: 'text', md: str(b.md) };
       case 'section': return { id, type: 'section', md: str(b.md), side: b.side === 'button' ? 'button' : 'image', image: cleanMedia(b.image), button: cleanButton(b.button) };
       case 'gallery': return { id, type: 'gallery', items: arr(b.items).slice(0, LIM.gallery).map(cleanMedia) };
-      case 'list': return { id, type: 'list', rows: arr(b.rows).slice(0, 200).map(r => ({ st: STATES.includes(r && r.st) ? r.st : 'ok', name: str(r && r.name, 100), deal: str(r && r.deal, 200), icon: str(r && r.icon, 16) })), view: one(b.view, ['texte', 'image'], 'texte'), style: one(b.style, ['pastilles', 'emojis', 'simple'], 'pastilles'), look: b.look && typeof b.look === 'object' ? { bg: hex(b.look.bg), accent: hex(b.look.accent), ink: hex(b.look.ink), font: one(b.look.font, FONTS, 'normal') } : {} };
+      case 'list': return { id, type: 'list', rows: arr(b.rows).slice(0, 200).map(r => ({ st: STATES.includes(r && r.st) ? r.st : 'ok', name: str(r && r.name, 100), deal: str(r && r.deal, 200), icon: str(r && r.icon, 16), ...(r && r.pic ? { pic: str(r.pic, 40) } : {}) })), view: one(b.view, ['texte', 'image'], 'texte'), style: one(b.style, ['pastilles', 'emojis', 'simple'], 'pastilles'), look: b.look && typeof b.look === 'object' ? { bg: hex(b.look.bg), accent: hex(b.look.accent), ink: hex(b.look.ink), font: one(b.look.font, FONTS, 'normal') } : {} };
       case 'sep': return { id, type: 'sep', line: b.line !== false, big: !!b.big };
       case 'buttons': return { id, type: 'buttons', items: arr(b.items).slice(0, LIM.buttons).map(cleanButton) };
     }
@@ -141,6 +141,7 @@
 
   // Chaque image gardée dans le navigateur : fichier envoyé tel quel, ou photo de fond d'une bannière.
   function* refs(msg) {
+    for (const { b } of walk(msg)) if (b.type === 'list') for (const r of b.rows) if (r.pic) yield { m: r, k: 'pic', ref: r.pic, img: true };
     for (const { m } of medias(msg)) {
       if (m.kind === 'file') yield { m, k: 'ref', ref: m.ref };
       if (m.kind === 'banner') { for (const k of ['photo', 'logo']) if (m[k]) yield { m, k, ref: m[k], img: true }; for (const s of m.stickers || []) if (s.ref) yield { m: s, k: 'ref', ref: s.ref, img: true }; }
