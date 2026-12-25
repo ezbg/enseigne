@@ -19,6 +19,7 @@
   const str = (v, max = 20000) => (typeof v === 'string' ? v : v == null || typeof v === 'object' ? '' : String(v)).slice(0, max);
   const hex = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : null;
   const banner = (title, sub = '', motif = 'faisceau') => ({ kind: 'banner', title, sub, motif, ...LOOK, seed: seedOf(title), stickers: [], alt: '', spoiler: false });
+  const badge = (e = '⭐', n = '') => ({ kind: 'badge', e, n, bg: null, alt: '', spoiler: false });
   const link = (url = '') => ({ kind: 'url', url, alt: '', spoiler: false });
 
   const make = {
@@ -39,6 +40,7 @@
     m = m && typeof m === 'object' ? m : {};
     const base = { alt: str(m.alt, LIM.alt), spoiler: !!m.spoiler };
     if (m.kind === 'banner') return { kind: 'banner', title: str(m.title, 80), sub: str(m.sub, 120), motif: MOTIFS.includes(m.motif) ? m.motif : 'faisceau', ...cleanLook(m), photo: str(m.photo, 60), stickers: arr(m.stickers).slice(0, 12).map(x => ({ e: str(x && x.e, 16), ref: str(x && x.ref, 60), x: num(x && x.x, -200, 1400, 600), y: num(x && x.y, -200, 720, 180), s: num(x && x.s, 20, 700, 120), r: num(x && x.r, -180, 180, 0) })).filter(x => x.e || x.ref), ...base };
+    if (m.kind === 'badge') return { kind: 'badge', e: str(m.e, 16), n: str(m.n, 3), bg: hex(m.bg), ...base };
     if (m.kind === 'file') return { kind: 'file', ref: str(m.ref, 60), name: str(m.name, 120) || 'image.png', ...base };
     return { kind: 'url', url: str(m.url, 4000), ...base };
   };
@@ -151,7 +153,7 @@
     const files = [], paths = {}, used = new Set();
     const media = (m, color) => {
       if (m.kind === 'url') return m.url.trim();
-      let name = m.kind === 'banner' ? `banniere-${slug(m.title) || 'image'}.png` : slug(m.name) || 'image.png';
+      let name = m.kind === 'badge' ? 'badge.png' : m.kind === 'banner' ? `banniere-${slug(m.title) || 'image'}.png` : slug(m.name) || 'image.png';
       for (let i = 2, base = name; used.has(name); i++) name = base.replace(/(\.\w+)?$/, `-${i}$1`);
       used.add(name);
       files.push({ name, media: m, color });
@@ -232,6 +234,7 @@
       if (m.kind === 'url' && !m.url.trim()) add('stop', 'Une image est vide. Choisis une bannière, un fichier ou un lien.', id);
       else if (m.kind === 'url' && !okUrl(m.url)) add('stop', "Une adresse d'image n'est pas un lien https valide.", id);
       if (m.kind === 'file' && opt.hasFile && !opt.hasFile(m.ref)) add('stop', `L'image « ${m.name} » n'est plus dans ce navigateur. Ajoute-la de nouveau.`, id);
+      if (m.kind === 'badge' && !m.e.trim() && !m.n.trim()) add('stop', "Un badge n'a ni emoji ni chiffre.", id);
       if (m.kind === 'banner') {
         if (!m.title.trim() && m.motif !== 'photo') add('warn', "Une bannière n'a pas de titre.", id);
         if (m.motif === 'photo' && !m.photo) add('stop', 'Choisis la photo de fond de la bannière.', id);
@@ -490,5 +493,5 @@
     return { text: `Discord a répondu : ${(body && body.message) || 'erreur ' + status}` };
   }
 
-  return { LIM, MOTIFS, FONTS, LOOK, make, banner, link, uid, cleanMessage, SHOPS, mdOf, parseList, listText, holes, fill, parseChannel, walk, find, medias, refs, toPayload, identity, count, split, validate, markdown, esc, emojiImg, customImg, parseEmoji, fromJSON, toJS, toPy, parseWebhook, parseLink, explain, okUrl, when, hex, HOLE, SHORT };
+  return { LIM, MOTIFS, FONTS, LOOK, make, banner, badge, link, uid, cleanMessage, SHOPS, mdOf, parseList, listText, holes, fill, parseChannel, walk, find, medias, refs, toPayload, identity, count, split, validate, markdown, esc, emojiImg, customImg, parseEmoji, fromJSON, toJS, toPy, parseWebhook, parseLink, explain, okUrl, when, hex, HOLE, SHORT };
 });

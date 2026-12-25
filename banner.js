@@ -140,6 +140,7 @@
     const logo = spec.logo && img(spec.logo), ls = logo ? s0.ls : 0, side = logo && spec.lpos !== 'haut';
     let x0 = PAD, x1 = W - PAD; if (side) spec.lpos === 'droite' ? x1 -= ls + 40 : x0 += ls + 40;
     if (!logo && !mid) x1 -= motif === 'trame' ? 300 : ['faisceau', 'relief', 'orbites'].includes(motif) ? 100 : 0;
+    if (!mid) for (const s of s0.stickers) if (s.x > 760 && s.s > 90) x1 = Math.min(x1, Math.max(x0 + 380, s.x - s.s / 2 - 24));
     const max = x1 - x0, words = (title || ' ').split(/\s+/), subs = sub ? 34 : 0, topH = logo && !side ? ls + 18 : 0, tall = (n, s) => n * s * .98 + (sub ? subs + s * .2 + 12 : 0), top = spec.size === 'l' ? 210 : 150;
     const wrap = s => { x.font = css(spec.font, s); const out = ['']; for (const w of words) { const t = (out[out.length - 1] + ' ' + w).trim(); if (x.measureText(t).width <= max || !out[out.length - 1]) out[out.length - 1] = t; else out.push(w); } return out; };
     let size = top, lines; for (; size > 26; size -= 4) { lines = wrap(size); if (lines.length <= (size > top * .7 ? 1 : 2) && lines.every(t => x.measureText(t).width <= max) && tall(lines.length, size) <= H - 56 - topH) break; }
@@ -182,16 +183,37 @@
     return cv;
   }
 
+  /* Badge carré : un emoji sur un halo, pour illustrer une étape à côté d'un texte. */
+  function badge(spec, color) {
+    const S = 340, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), c = lch(spec.bg || color || '#8a8b93'), q = Math.min(c.c, .2), l = Math.max(.5, Math.min(.78, c.l)), col = (li, ch, a = 1, dh = 0) => `oklch(${li} ${ch} ${c.h + dh} / ${a})`;
+    let g = x.createLinearGradient(0, 0, S, S); g.addColorStop(0, col(l + .06, q)); g.addColorStop(1, col(l - .24, q * .95, 1, !c.c ? 0 : c.h > 55 && c.h < 125 ? -34 : 32)); x.fillStyle = g; x.fillRect(0, 0, S, S);
+    x.lineWidth = 3; for (let i = 1; i < 7; i++) { x.strokeStyle = col(.97, q * .3, .3 - i * .038); x.beginPath(); x.arc(S * .5, S * .5, 62 + i * 34, 0, 7); x.stroke(); }
+    g = x.createRadialGradient(S / 2, S * .46, 10, S / 2, S * .46, 150); g.addColorStop(0, col(.98, q * .25, .5)); g.addColorStop(1, col(.98, q * .25, 0)); x.fillStyle = g; x.fillRect(0, 0, S, S);
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.38)'; x.shadowBlur = 24; x.shadowOffsetY = 10;
+    if (spec.e) { x.font = '172px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; x.fillText(spec.e, S / 2, S * .53); }
+    if (spec.n && !spec.e) { x.font = css('large', 190); x.fillText(spec.n, S / 2, S * .54); }
+    x.shadowColor = 'transparent';
+    if (spec.n && spec.e) { x.fillStyle = '#fff'; x.beginPath(); x.roundRect(20, 20, 84, 84, 42); x.fill(); x.fillStyle = col(.3, q * .7); x.font = css('large', 50); x.fillText(spec.n, 62, 66); }
+    return cv;
+  }
+
   /* Mur de boutiques : une tuile par boutique, dessinée depuis la liste. */
   function wall(spec, color) {
-    const rows = spec.rows.filter(r => r.st !== 'head'), shown = rows.slice(0, rows.length > 24 ? 23 : 24), n = shown.length + (rows.length > 24 ? 1 : 0), cols = n <= 4 ? 2 : n <= 9 ? 3 : 4, G = 16, P = 28, th = cols === 2 ? 170 : 148, tw = (W - P * 2 - G * (cols - 1)) / cols;
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = P * 2 + Math.max(1, Math.ceil(n / cols)) * (th + G) - G; const x = cv.getContext('2d'), a = spec.accent || color || '#8a8b93', A = lch(a);
+    // Les titres de la liste deviennent des rayons ; au delà de 24 boutiques, une tuile « + N » résume le reste.
+    const total = spec.rows.filter(r => r.st !== 'head').length, cap = total > 24 ? 23 : 24, cols = total <= 4 ? 2 : total <= 9 ? 3 : 4, G = 16, P = 28, HD = 62, th = cols === 2 ? 170 : 148, tw = (W - P * 2 - G * (cols - 1)) / cols;
+    // Des rayons presque vides font des trous : sous 2,5 boutiques par titre, l'ordre et les icônes suffisent.
+    const aisles = spec.rows.filter(r => r.st === 'head').length * 2.5 <= total; const cells = []; let cx = 0, cy = P, used = 0; const line = () => { if (cx) { cx = 0; cy += th + G; } };
+    const put = o => { cells.push({ ...o, u: P + cx * (tw + G), v: cy }); if (++cx === cols) line(); };
+    spec.rows.forEach((r, i) => { if (used >= cap) return; if (r.st === 'head') { const nx = spec.rows[i + 1]; if (aisles && nx && nx.st !== 'head' && r.name.trim()) { line(); cells.push({ head: r.name.trim(), u: P, v: cy }); cy += HD; } } else { used++; put({ r }); } });
+    if (total > cap) put({ more: total - cap }); line();
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = Math.max(th, cy - G + P); const x = cv.getContext('2d'), a = spec.accent || color || '#8a8b93', A = lch(a);
     const bg = spec.bg || from(.21, Math.min(A.c * .3, .05), A.h), B = lch(bg), lt = B.l > .62, ink = spec.ink || (lt ? from(.18, Math.min(B.c, .04), B.h) : '#ffffff'), tile = lt ? from(Math.max(0, B.l - .06), B.c, B.h) : from(B.l + .075, B.c, B.h);
     x.fillStyle = bg; x.fillRect(0, 0, W, cv.height);
     const fit = (t, f, s, w) => { do x.font = f(s); while (x.measureText(t).width > w && --s > 13); };
-    const cell = i => [P + i % cols * (tw + G), P + Math.floor(i / cols) * (th + G)];
-    shown.forEach((r, i) => {
-      const [u, v] = cell(i), off = r.st === 'pause', name = r.name.trim() || '?', deal = r.deal.trim() || (off ? 'En pause' : ''), ic = r.icon ? 54 : 0;
+    cells.forEach(({ r, head, more, u, v }) => {
+      if (head) { x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillStyle = ink; fit(head, s => css(spec.font, s), 32, W - P * 2); x.fillText(head, u + 4, v + 26); return; }
+      if (more) { x.fillStyle = a; x.beginPath(); x.roundRect(u, v, tw, th, 20); x.fill(); x.fillStyle = A.l > .62 ? '#101114' : '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = css(spec.font, 40); x.fillText(`+ ${more}`, u + tw / 2, v + th / 2); return; }
+      const off = r.st === 'pause', name = r.name.trim() || '?', deal = r.deal.trim() || (off ? 'En pause' : ''), ic = r.icon ? 54 : 0;
       x.globalAlpha = off ? .5 : 1; x.fillStyle = tile; x.beginPath(); x.roundRect(u, v, tw, th, 20); x.fill();
       if (r.st === 'new') { x.strokeStyle = a; x.lineWidth = 4; x.stroke(); }
       x.textAlign = 'left'; x.textBaseline = 'middle';
@@ -201,7 +223,6 @@
       if (r.st === 'new') { x.font = '700 18px Archivo, Arial'; x.fillStyle = ink; x.textAlign = 'right'; x.fillText('Nouveau', u + tw - 20, v + th - 40); }
       x.globalAlpha = 1;
     });
-    if (rows.length > 24) { const [u, v] = cell(23); x.fillStyle = a; x.beginPath(); x.roundRect(u, v, tw, th, 20); x.fill(); x.fillStyle = A.l > .62 ? '#101114' : '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = css(spec.font, 40); x.fillText(`+ ${rows.length - 23}`, u + tw / 2, v + th / 2); }
     return cv;
   }
 
@@ -240,5 +261,5 @@
       { name: 'Net', motif: 'degrade', bg: c1, bg2: c2, accent: null, font: 'normal', frame: 'aucun' },
     ].map(l => ({ ...B0, ...l, card: c1 }));
   }
-  root.Banner = { draw, wall, tones, palette, looks, lch, hash, from, FONTS, css, MOTIFS: [...Object.keys(DRAW), 'photo'], height: s => HEIGHT[s] || 360 };
+  root.Banner = { draw, wall, badge, tones, palette, looks, lch, hash, from, FONTS, css, MOTIFS: [...Object.keys(DRAW), 'photo'], height: s => HEIGHT[s] || 360 };
 })(self);

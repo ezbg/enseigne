@@ -44,3 +44,6 @@ console.log('ok');
   for (const k of ['fonctionnement', 'boutiques', 'gratuite']) { const m = T.find(t => t.key === k).build(), H = C.holes(m); A(H.length); const ans = Object.fromEntries(H.map(h => [h, h.startsWith('salon') ? `https://discord.com/channels/${id}/${id}` : 'Zara 50 %'])); C.fill(m, ans); A.deepEqual(C.holes(m), [], k); A.equal(lv(m), '', k); A(JSON.stringify(C.toPayload(m).payload).includes(`https://discord.com/channels/${id}/${id}`)); }
   const m = T.find(t => t.key === 'gratuite').build(); C.fill(m, { 'salon tickets': id }); A(JSON.stringify(m).includes(`<#${id}>`)); A(C.holes(m).includes('salon tickets'), 'sans serveur, le bouton reste à compléter'); C.fill(m, { 'salon tickets': id }, id); A(!C.holes(m).includes('salon tickets')); }
 console.log('ok liste et cases');
+// vitrine : chaque exemple est complet avec les réponses de démonstration
+for (const t of T) { const m = t.build(), a = { ...T.demo, ...Object.fromEntries(Object.keys(T.salons).map(k => [k, `<#${id}>`])) }; C.fill(m, a, id); A.deepEqual(C.holes(m), [], t.key); A.deepEqual(C.validate(m), [], t.key + JSON.stringify(C.validate(m))); const c = C.count(m); A(c.comps <= 40 && c.text < 2500, t.key); A.deepEqual(C.toPayload(C.cleanMessage(m)).payload, C.toPayload(m).payload, t.key); }
+console.log('ok vitrine');

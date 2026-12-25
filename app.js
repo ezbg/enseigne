@@ -50,7 +50,7 @@
     s.emojis = A(j.emojis).filter(e => e && id(e.id) && /^\w{2,32}$/.test(e.name)).map(e => ({ id: e.id, name: e.name, animated: !!e.animated }));
     if (j.answers && typeof j.answers === 'object') for (const [k, v] of Object.entries(j.answers).slice(0, 200)) if (typeof v === 'string') s.answers[k] = v.slice(0, 4000);
     if (j.brand && typeof j.brand === 'object') { const b = j.brand; s.brand = { name: String(b.name || '').slice(0, 100), logo: String(b.logo || '').slice(0, 60), avatar: C.okUrl(String(b.avatar || '')) ? b.avatar : '', members: +b.members || 0, colors: A(b.colors).map(C.hex).filter(Boolean).slice(0, 4), look: Number.isInteger(b.look) && b.look < 12 ? b.look : -1, onBanner: b.onBanner !== false, sign: b.sign !== false }; }
-    if (j.prefs && ['dark', 'ash', 'light'].includes(j.prefs.theme)) s.prefs = { theme: j.prefs.theme, phone: !!j.prefs.phone, guild: /^\d{15,22}$/.test(j.prefs.guild) ? j.prefs.guild : '', lang: ['js', 'py', 'json'].includes(j.prefs.lang) ? j.prefs.lang : 'js' };
+    if (j.prefs && ['dark', 'ash', 'light'].includes(j.prefs.theme)) s.prefs = { theme: j.prefs.theme, phone: !!j.prefs.phone, guild: /^\d{15,22}$/.test(j.prefs.guild) ? j.prefs.guild : '', seen: +j.prefs.seen || 0, lang: ['js', 'py', 'json'].includes(j.prefs.lang) ? j.prefs.lang : 'js' };
     return s;
   }
   function load() { let raw = null; try { raw = localStorage.getItem(KEY); } catch { storageOk = false; } lastJSON = raw || ''; try { return clean(JSON.parse(raw)); } catch { return fresh(); } }
@@ -79,7 +79,7 @@
   // Une photo de fond doit être décodée d'avance : le dessin de la bannière est immédiat.
   async function decode(ref) { const f = files.get(ref); if (f && !f.img) f.img = await createImageBitmap(f.blob); }
   const image = ref => (files.get(ref) || {}).img;
-  const drawMedia = (m, color, bare) => m.kind === 'wall' ? Banner.wall(m, color) : Banner.draw(m, color, bare, image);
+  const drawMedia = (m, color, bare) => m.kind === 'wall' ? Banner.wall(m, color) : m.kind === 'badge' ? Banner.badge(m, color) : Banner.draw(m, color, bare, image);
   // Les polices de titre se chargent à la demande, puis les images se redessinent.
   const asked = new Map(); let onFont = null;
   const need = f => { if (!asked.has(f)) asked.set(f, document.fonts.load(Banner.css(f, 60), 'Aéç').then(() => { clearTimeout(need.t); need.t = setTimeout(() => { bcache.clear(); renderStage(); if (onFont) onFont(); if (kit.onFont) kit.onFont(); }, 30); }, () => {})); return asked.get(f); };
@@ -115,9 +115,12 @@
     if (!bcache.has(k)) { if (bcache.size > 60) bcache.delete(bcache.keys().next().value); bcache.set(k, drawMedia(m, color).toDataURL('image/webp', .92)); }
     return bcache.get(k);
   }
-  const ctx = () => ({ book: S.book });
+  // Salons fictifs de la vitrine, seulement pour l'affichage.
+  const DEMO = Object.entries(Templates.salons).map(([h, name], i) => ({ h, kind: 'channel', id: '10000000000000000' + i, name }));
+  const ctx = () => ({ book: [...S.book, ...DEMO] });
   const ph = t => `<span class="d-ph">${t}</span>`;
   function mediaHTML(m, color) {
+    if (m.kind === 'badge') return `<img src="${bannerURL(m, color)}" alt="${C.esc(m.alt)}" draggable="false">`;
     if (m.kind === 'banner') return `<img src="${bannerURL(m, color)}" width="1200" height="${Banner.height(m.size)}" alt="${C.esc(m.alt || m.title)}" draggable="false">`;
     const src = m.kind === 'file' ? (files.get(m.ref) || {}).url : C.okUrl(m.url) ? m.url.trim() : '';
     return src ? `<img src="${C.esc(src)}" alt="${C.esc(m.alt)}" draggable="false" referrerpolicy="no-referrer">` : ph(m.kind === 'file' ? 'Image à ajouter de nouveau' : m.url.trim() ? 'Lien incomplet' : 'Image à choisir');
@@ -399,11 +402,15 @@
     const draw = () => {
       const m = get(), kids = [head && head()];
       const up = (k, v, tag) => edit(() => { get()[k] = v; }, tag);
-      kids.push(seg('Source de l\'image', [['banner', 'Bannière'], ['file', 'Fichier'], ['url', 'Lien']], m.kind, k => { if (k === m.kind) return; const base = { alt: m.alt, spoiler: m.spoiler }; if (k === 'file') { pickFile(f => { edit(() => set({ ...f, ...base })); draw(); }); draw(); return; } edit(() => set(k === 'banner' ? { ...C.banner(msg().name.slice(0, 40)), ...base } : { ...C.link(), ...base })); draw(); }));
+      kids.push(seg('Source de l\'image', [['banner', 'Bannière'], ['badge', 'Badge'], ['file', 'Fichier'], ['url', 'Lien']], m.kind, k => { if (k === m.kind) return; const base = { alt: m.alt, spoiler: m.spoiler }; if (k === 'file') { pickFile(f => { edit(() => set({ ...f, ...base })); draw(); }); draw(); return; } edit(() => set(k === 'badge' ? { ...C.badge(), ...base } : k === 'banner' ? { ...C.banner(msg().name.slice(0, 40)), ...base } : { ...C.link(), ...base })); draw(); }));
       if (m.kind === 'banner') {
         const strip = el('div', { class: 'ideas' }), ideas = () => { const L = Banner.looks(brandColors(color())).slice(0, 6); L.forEach(l => need(l.font)); strip.replaceChildren(...L.map(l => { const c = drawMedia(studio.wear({ ...get(), tx: 0, ty: 0 }, l), color()), s = document.createElement('canvas'); s.width = 300; s.height = Math.round(300 * c.height / c.width); s.getContext('2d').drawImage(c, 0, 0, 300, s.height); return el('button', { type: 'button', title: l.name, 'aria-label': `Style ${l.name}`, onclick: () => edit(() => studio.wear(get(), l)) }, s); })); };
         let t; const later = () => { clearTimeout(t); t = setTimeout(ideas, 350); }; ideas();
         kids.push(btn('Ouvrir le studio', () => studio.open(get, color), 'go'), field('Titre', input(m.title, v => { up('title', v, 'bt'); later(); }, { maxlength: 80 })), field('Sous-titre', input(m.sub, v => { up('sub', v, 'bs'); later(); }, { maxlength: 120, placeholder: 'Facultatif' })), el('div', { class: 'f' }, el('span', {}, 'Styles rapides'), strip));
+      } else if (m.kind === 'badge') {
+        const d = el('div', { class: 'drawer', hidden: true }), pick = btn((m.e || 'Choisir') + "  Changer l'emoji", () => { d.hidden = !d.hidden; if (!d.children.length) d.append(...emojiGrid(x => { if (C.parseEmoji(x).id) return toast('Le badge accepte seulement les emojis classiques.'); up('e', x); draw(); })); });
+        const cp = el('input', { type: 'color', value: m.bg || color() || '#8a8b93', 'aria-label': 'Couleur du badge', oninput: e => up('bg', e.target.value, 'bgb') });
+        kids.push(pick, d, field('Chiffre dans le coin', input(m.n, v => up('n', v, 'bn'), { maxlength: 3, placeholder: 'Facultatif' })), el('div', { class: 'tint' }, el('label', {}, cp, el('span', {}, 'Couleur')), btn('Auto', () => { up('bg', null); draw(); }, 'small', { disabled: !m.bg })));
       } else if (m.kind === 'file') {
         const f = files.get(m.ref); kids.push(el('button', { type: 'button', class: 'drop', onclick: () => pickFile(n => { edit(() => set({ ...n, alt: get().alt, spoiler: get().spoiler })); draw(); }) }, f ? `${m.name} (${Math.max(1, Math.round(f.blob.size / 1024))} Ko). Changer` : 'Ajouter cette image de nouveau'));
       } else kids.push(field("Adresse de l'image", input(m.url, v => up('url', v, 'mu'), { type: 'url', placeholder: 'https://', inputmode: 'url' }), 'Un lien direct vers une image. Google Drive et les pages web ne marchent pas.'));
@@ -526,7 +533,7 @@
   function holeField(h, answers, on) {
     const set = v => { answers[h] = v; on(); };
     if (h === C.SHOPS) { const t = el('textarea', { style: 'min-height:120px', placeholder: 'Amazon 30 %\nZara : 50 %\nIkea : en pause', oninput: e => set(e.target.value) }); t.value = answers[h] || ''; return field('Tes boutiques, une par ligne', t, 'Tu pourras changer chaque ligne ensuite.'); }
-    if (!isChan(h)) return field(cap(h), input(answers[h] || '', set, { maxlength: 300 }));
+    if (!isChan(h)) return field(cap(h), input(answers[h] || '', set, { maxlength: 300, placeholder: Templates.demo[h] ? 'Par exemple : ' + Templates.demo[h] : '' }));
     const note = el('p', { class: 'hint' }), look = v => { const c = C.parseChannel(v); note.textContent = !v.trim() ? 'Clic droit sur le salon dans Discord, puis Copier le lien.' : !c ? "Ce texte s'affichera mais ne sera pas cliquable. Colle plutôt le lien du salon." : c.guild || guild() ? 'Salon reconnu.' : 'Il manque le serveur : copie plutôt le lien du salon.'; };
     const i = input(answers[h] || '', v => { look(v); set(v); }, { placeholder: 'https://discord.com/channels/...', inputmode: 'url' }), f = field(cap(h), i); look(i.value); f.append(note);
     const known = S.book.filter(b => b.kind === 'channel').slice(0, 12);
@@ -542,18 +549,40 @@
     }
   }
   // Remplit un message et reconnaît les boutiques au passage.
-  const fillIn = (m, a) => { const n = C.fill(m, a, guild()); for (const { b } of C.walk(m)) if (b.type === 'list') b.rows = Detect.enrich(b.rows); return n; };
+  const fillIn = (m, a, g = guild()) => { const n = C.fill(m, a, g); for (const { b } of C.walk(m)) if (b.type === 'list') b.rows = Detect.enrich(b.rows); return n; };
   const learn = answers => { meet(answers); for (const [h, v] of Object.entries(answers)) if (v.trim()) S.answers[h] = v.trim(); };
-  function fillDlg() {
-    const H = C.holes(msg()), ans = Object.fromEntries(H.map(h => [h, S.answers[h] || ''])), others = S.msgs.filter(m => m !== msg() && C.holes(m).some(h => H.includes(h)));
+  function fillDlg(from) {
+    // from : messages tout juste créés depuis un exemple, avec leurs réponses de départ.
+    const made = Array.isArray(from) ? from : null, T = made || [msg()], H = [...new Set(T.flatMap(C.holes))].sort((a, b) => isChan(b) - isChan(a)), ans = Object.fromEntries(H.map(h => [h, S.answers[h] || (made && Templates.demo[h]) || ''])), others = S.msgs.filter(m => !T.includes(m) && C.holes(m).some(h => H.includes(h)));
     let all = true;
     const run = () => {
       const only = Object.fromEntries(Object.entries(ans).filter(([, v]) => v.trim())), before = JSON.stringify(S.msgs), cur = S.cur; if (!Object.keys(only).length) return closeDlg();
-      learn(only); edit(m => fillIn(m, only)); if (all) others.forEach(m => { if (fillIn(m, only)) { m.updated = Date.now(); delete m.raw; } });
+      learn(only); edit(m => fillIn(m, only)); T.forEach(m => { if (m !== msg()) { fillIn(m, only); delete m.raw; m.updated = Date.now(); } }); if (all) others.forEach(m => { if (fillIn(m, only)) { m.updated = Date.now(); delete m.raw; } });
       save(); closeDlg(); renderAll(); const left = C.holes(msg()).length;
       toast(left ? `Il reste ${left} ${plural(left, 'case', 'cases')} à compléter.` : 'Message complet.', 'Annuler', () => { S.msgs = JSON.parse(before).map(C.cleanMessage).filter(Boolean); S.cur = cur; hist.clear(); sel = null; save(); renderAll(); });
     };
-    openDlg('Compléter le message', [...H.map(h => holeField(h, ans, () => {})), others.length ? check(plural(others.length, `Remplir aussi « ${others[0].name} »`, `Remplir aussi les ${others.length} autres messages`), true, v => { all = v; }, 'Les mêmes questions y sont posées.') : null], [btn('Plus tard', closeDlg, 'ghost'), btn('Remplir', run, 'go')]);
+    openDlg(made ? 'Mets tes infos' : 'Compléter le message', [made ? el('p', { class: 'note' }, "Les réponses sont celles de l'exemple. Remplace-les par les tiennes avant de publier.") : null, ...H.map(h => holeField(h, ans, () => {})), others.length ? check(plural(others.length, `Remplir aussi « ${others[0].name} »`, `Remplir aussi les ${others.length} autres messages`), true, v => { all = v; }, 'Les mêmes questions y sont posées.') : null], [btn('Plus tard', closeDlg, 'ghost'), btn('Remplir', run, 'go')]);
+  }
+
+  /* ---------- vitrine : des exemples finis, présentés comme sur un vrai serveur ---------- */
+  function showDlg(start) {
+    const order = ['fonctionnement', 'boutiques', 'gratuite', 'regles', 'parrainage', 'bienvenue', 'annonce', 'faq'].map(k => Templates.find(t => t.key === k)), three = order.slice(0, 3); let cur = order.find(t => t.key === start) || order[0], mine = S.brand.look >= 0;
+    const all = { ...Templates.demo, ...Object.fromEntries(DEMO.map(d => [d.h, `<#${d.id}>`])) };
+    const full = t => { const m = t.build(); fillIn(m, all, '100000000000000000'); return mine ? dress(m) : m; };
+    const side = el('nav', { class: 'vside', 'aria-label': 'Salons' }), body = el('div', { class: 'vbody', tabindex: 0, 'aria-label': 'Exemple' }), top = el('div', { class: 'chan' }), scr = el('div', { class: 'screen vscreen', 'data-theme': S.prefs.theme }, side, el('div', { class: 'vmain' }, top, body));
+    const chan = t => el('button', { type: 'button', 'aria-current': String(t === cur), onclick: () => { cur = t; paint(); body.scrollTop = 0; } }, el('span', { 'aria-hidden': 'true' }, '#'), el('b', { html: C.markdown(t.channel) }));
+    const paint = () => {
+      const m = full(cur), name = S.brand.name || 'Ton serveur', av = S.brand.avatar && C.okUrl(S.brand.avatar) ? el('img', { src: S.brand.avatar, alt: '', referrerpolicy: 'no-referrer' }) : name[0].toUpperCase();
+      for (const { b } of C.walk(m)) for (const x of [b.look && b.look.font]) if (x) need(x); for (const x of C.medias(m)) if (x.m.font) need(x.m.font);
+      side.replaceChildren(el('p', {}, 'Tes salons'), ...three.map(chan), el('p', {}, "D'autres idées"), ...order.slice(3).map(chan));
+      top.replaceChildren(el('span', { 'aria-hidden': 'true' }, '#'), el('b', { html: C.markdown(m.channel) }));
+      body.replaceChildren(el('article', { class: 'msg' }, el('div', { class: 'av', 'aria-hidden': 'true' }, av), el('div', { class: 'body' }, el('div', { class: 'who' }, el('b', {}, name), el('span', { class: 'app' }, 'APP'), el('time', {}, $('#now').textContent)), el('div', { class: 'blocks', html: staticHTML(m) }))));
+      one.textContent = `Utiliser « ${cur.name} »`;
+    };
+    const take1 = list => () => { const made = list.map(t => { const m = t.build(); return mine ? dress(m) : m; }); welcome(made); S.cur = made[0].id; sel = null; save(); renderAll(); $('#scroll').scrollTop = 0; setPanel(null); fillDlg(made); };
+    const one = btn('', () => take1([cur])(), 'ghost');
+    openDlg('Exemples', scr, [S.brand.look >= 0 ? check('Avec le style de mon serveur', mine, v => { mine = v; paint(); }) : null, one, btn('Utiliser mes 3 salons', take1(three), 'go')], 'vitrine');
+    onFont = paint; dlg.addEventListener('close', () => { onFont = null; }, { once: true }); paint();
   }
 
   /* Plusieurs salons d'un coup : on choisit, on répond une fois, les aperçus se remplissent en direct. */
@@ -830,7 +859,7 @@
   /* ---------- branchements ---------- */
   $('#undo').innerHTML = svg('undo'); $('#redo').innerHTML = svg('redo');
   $('#undo').onclick = () => travel('u', 'r'); $('#redo').onclick = () => travel('r', 'u');
-  $('#share').onclick = shareLink; $('#code').onclick = codeDlg; $('#send').onclick = () => sendDlg(); $('#new').onclick = newDlg; $('#import').onclick = importDlg; $('#backup').onclick = backup; $('#detect').onclick = pasteDlg; $('#brand').onclick = brandDlg; $('#setup').onclick = setupDlg; $('#pubup').onclick = allDlg;
+  $('#share').onclick = shareLink; $('#code').onclick = codeDlg; $('#send').onclick = () => sendDlg(); $('#new').onclick = newDlg; $('#import').onclick = importDlg; $('#backup').onclick = backup; $('#detect').onclick = pasteDlg; $('#show').onclick = () => showDlg(); $('#brand').onclick = brandDlg; $('#setup').onclick = setupDlg; $('#pubup').onclick = allDlg;
   $('#whobtn').onclick = () => select(null, true);
   $('#meter').onclick = () => { const s = issues.find(i => i.level === 'stop' && !hole(i)); if (s) return goIssue(s); if (C.holes(msg()).length) return fillDlg(); goIssue(issues.find(i => i.id)); };
   $('#msgname').addEventListener('input', e => edit(m => { m.name = e.target.value.trim() || 'Sans nom'; }, 'name')); $('#msgname').addEventListener('blur', e => e.target.value = msg().name); $('#msgname').addEventListener('keydown', e => e.key === 'Enter' && e.target.blur());
@@ -838,7 +867,7 @@
   const theme = seg('Thème de l\'aperçu', [['dark', 'Sombre'], ['ash', 'Cendre'], ['light', 'Clair']], null, v => { S.prefs.theme = v; save(); $('#screen').dataset.theme = v; }); const width = seg('Largeur de l\'aperçu', [['pc', 'Ordinateur'], ['tel', 'Téléphone']], null, v => { S.prefs.phone = v === 'tel'; save(); $('#screen').classList.toggle('phone', S.prefs.phone); });
   theme.classList.remove('full'); width.classList.remove('full'); theme.id = 'theme'; width.id = 'width'; $('#theme').replaceWith(theme); $('#width').replaceWith(width);
   $('#left').prepend(closer());
-  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { const t = b.dataset.tab; if (t === 'more') { setPanel(null); return openDlg('Plus', el('div', { class: 'menu' }, btn('Coller et détecter', pasteDlg, ''), btn('Style de mon serveur', brandDlg, ''), btn('Copier un lien de partage', () => { closeDlg(); shareLink(); }, ''), btn('Voir le code du bot', codeDlg, ''), btn('Importer un message', importDlg, ''), btn('Tout sauvegarder', () => { closeDlg(); backup(); }, ''), btn('Préparer mes salons', setupDlg, ''), btn('Tout publier', allDlg, ''))); } if (panel === t) return setPanel(null); if (t === 'insp') renderInsp(); setPanel(t); });
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { const t = b.dataset.tab; if (t === 'more') { setPanel(null); return openDlg('Plus', el('div', { class: 'menu' }, btn('Coller et détecter', pasteDlg, ''), btn('Voir les exemples', () => showDlg(), ''), btn('Style de mon serveur', brandDlg, ''), btn('Copier un lien de partage', () => { closeDlg(); shareLink(); }, ''), btn('Voir le code du bot', codeDlg, ''), btn('Importer un message', importDlg, ''), btn('Tout sauvegarder', () => { closeDlg(); backup(); }, ''), btn('Préparer mes salons', setupDlg, ''), btn('Tout publier', allDlg, ''))); } if (panel === t) return setPanel(null); if (t === 'insp') renderInsp(); setPanel(t); });
   narrow.addEventListener('change', () => setPanel(null));
   addEventListener('keydown', e => {
     if (dlg.open) return; const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
@@ -854,12 +883,12 @@
   const tick = () => { $('#now').textContent = "Aujourd'hui à " + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 
   S = load();
-  if (!S.msgs.length) { S.msgs = ['regles', 'fonctionnement', 'boutiques', 'gratuite', 'parrainage'].map(k => Templates.find(t => t.key === k).build()); S.cur = S.msgs[0].id; }
+  if (!S.msgs.length) { S.msgs = ['fonctionnement', 'boutiques', 'gratuite', 'regles', 'parrainage'].map(k => Templates.find(t => t.key === k).build()); S.cur = S.msgs[0].id; }
   if (!S.cur) S.cur = S.msgs[0].id;
   theme.children[['dark', 'ash', 'light'].indexOf(S.prefs.theme)].setAttribute('aria-pressed', 'true'); width.children[+S.prefs.phone].setAttribute('aria-pressed', 'true');
   renderAll(); setPanel(null); save();
   const again = () => { bcache.clear(); renderAll(); };
   Promise.all(['800 expanded 90px Archivo', '500 30px Archivo'].map(f => document.fonts.load(f, 'Règlé'))).then(again, () => {});
   addEventListener('hashchange', readHash);
-  loadFiles().then(() => { if (files.size) renderAll(); if (location.hash === '#salons') { history.replaceState(null, '', location.pathname + location.search); setupDlg(); } return readHash(); });
+  loadFiles().then(() => { if (files.size) renderAll(); if (location.hash === '#exemples' || (S.prefs.seen !== 1 && !location.hash)) { S.prefs.seen = 1; save(); if (location.hash) history.replaceState(null, '', location.pathname + location.search); showDlg(); } if (location.hash === '#salons') { history.replaceState(null, '', location.pathname + location.search); setupDlg(); } return readHash(); });
 })();

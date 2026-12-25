@@ -1,8 +1,8 @@
 /* Modèles de départ. [[...]] marque ce que toi seul connais : l'outil le surligne et le rappelle avant l'envoi. */
 (function (root, f) { if (typeof module === 'object' && module.exports) module.exports = f(require('./core.js')); else root.Templates = f(root.Core); })(typeof self !== 'undefined' ? self : this, function (C) {
-  const { card, text, section, gallery, sep, buttons, button, list, message } = C.make, B = C.banner;
+  const { card, text, section, gallery, sep, buttons, button, list, message } = C.make, B = (t, u, m, o) => Object.assign(C.banner(t, u, m), o), st = (e, x, y, s, r) => ({ e, ref: '', x, y, s, r });
   const T = (key, name, channel, why, blocks) => ({ key, name, channel, why, build: () => Object.assign(message(name, blocks()), { channel, raw: true }) });
-  return [
+  const all = [
     T('regles', 'Règles', '📜・règles', 'Courtes, claires, avec la sanction', () => [
       card('#e5484d', [
         gallery([B('Règlement', 'À lire avant de participer', 'echo')]),
@@ -14,37 +14,40 @@
         text("-# Une question ou un problème ? Ouvre un ticket dans [[salon tickets]]."),
       ]),
     ]),
-    T('fonctionnement', 'Comment ça marche', '📖・comment-ça-marche', 'Ton service expliqué en trois étapes', () => [
-      card('#3e9bff', [
-        gallery([B('Comment ça marche', 'Trois étapes, aucune surprise', 'relief')]),
-        text("## 1️⃣ Tu ouvres un ticket\nVa dans [[salon tickets]] et dis la boutique, le montant et le pays de livraison."),
-        text("## 2️⃣ On te donne ton prix\nTu reçois le prix exact et le délai **avant** de payer quoi que ce soit."),
-        text("## 3️⃣ Tu suis ta commande\nTout se passe dans ton ticket, du début à la livraison."),
+    T('fonctionnement', 'Comment ça marche', '📖・comment-ça-marche', 'Ton service expliqué en trois étapes illustrées', () => [
+      card('#6d6bff', [
+        gallery([B('Comment ça marche', 'Trois étapes, aucune surprise', 'aurore', { size: 'l', bg: '#0f0e26', bg2: '#22c1ff', accent: '#6d5cff', round: 30, tsize: 96, fx: 'ombre', stickers: [st('🛍️', 1030, 215, 225, -10), st('✨', 870, 395, 88, 8), st('💸', 1108, 405, 112, 14)] })]),
+        text("### Tu choisis, on s'occupe du reste\nTu gardes la main du début à la fin : **rien ne part sans ton accord**."),
+        section("## Ouvre un ticket\nVa dans [[salon tickets]] et envoie la boutique, le montant et le pays de livraison.", 'image', C.badge('🎫', '1')),
+        section("## Reçois ton prix\nOn te donne le prix exact et le délai, **avant** que tu paies quoi que ce soit.", 'image', C.badge('🏷️', '2')),
+        section("## Suis ta commande\nTout se passe dans ton ticket, jusqu'à la livraison chez toi.", 'image', C.badge('📦', '3')),
         sep(),
-        text("**À savoir**\n> ⏳ Délai habituel : [[délai]]\n> 💳 Paiements acceptés : [[moyens de paiement]]\n> 📦 Montant minimum : [[montant minimum]]"),
+        text("> ⏳ **Délai** : [[délai]]\n> 💳 **Paiements** : [[moyens de paiement]]\n> 🧾 **À partir de** : [[montant minimum]]"),
         sep(),
-        section("**Quelles boutiques ?**\nLa liste à jour est dans [[salon boutiques]].", 'button', button('Voir les boutiques', '[[salon boutiques]]', '🛍️')),
-        section("**Prêt à commander ?**\nUne question se pose aussi en ticket.", 'button', button('Ouvrir un ticket', '[[salon tickets]]', '🎫')),
+        buttons([button('Ouvrir un ticket', '[[salon tickets]]', '🎫'), button('Voir les boutiques', '[[salon boutiques]]', '🛍️')]),
+        text("-# Une question avant de te lancer ? Pose-la en ticket, ça n'engage à rien."),
       ]),
     ]),
-    T('boutiques', 'Nos boutiques', '🛍️・nos-boutiques', 'Une liste que tu mets à jour en deux secondes', () => [
-      card('#12a594', [
-        gallery([B('Nos boutiques', 'Les réductions du moment', 'trame')]),
-        text("Tu commandes comme d'habitude, tu paies moins cher."),
-        sep(),
-        list(),
-        sep(),
-        section("**Ta boutique n'est pas là ?**\nDemande, on te dit si c'est possible.", 'button', button('Demander', '[[salon tickets]]', '🎫')),
+    T('boutiques', 'Nos boutiques', '🛍️・nos-boutiques', 'Un mur de boutiques qui se redessine tout seul', () => [
+      card('#10b9a3', [
+        gallery([B('Nos boutiques', 'Les réductions du moment', 'vagues', { size: 'l', bg: '#06231f', accent: '#10b9a3', round: 30, font: 'bulle', tsize: 112, fx: 'ombre', ink: '#ffffff', stickers: [st('🛒', 1000, 205, 220, -8), st('🏷️', 1112, 388, 116, 16), st('⚡', 858, 402, 88, -10)] })]),
+        text("### Tu commandes comme d'habitude, tu paies moins cher\nLa réduction s'applique sur le total de ton panier."),
+        Object.assign(list(), { view: 'image', look: { bg: '#0a1f1d', accent: '#10b9a3', ink: null, font: 'normal' } }),
+        section("## Ta boutique n'est pas là ?\nDemande-la en ticket, on te dit vite si c'est possible.", 'image', C.badge('🔎')),
+        buttons([button('Commander', '[[salon tickets]]', '🎫'), button('Comment ça marche', '[[salon comment ça marche]]', '📖')]),
+        text("-# Les réductions peuvent changer : le prix donné dans ton ticket fait foi."),
       ]),
     ]),
-    T('gratuite', 'Commande gratuite', '🎁・commande-gratuite', "Comment gagner une commande offerte", () => [
-      card('#f5a524', [
-        gallery([B('Commande gratuite', 'Offerte, voilà comment', 'faisceau')]),
-        text("# 🎁 Ta commande offerte\n[[ce qu'il faut faire pour la gagner]]"),
+    T('gratuite', 'Commande gratuite', '🎁・commande-gratuite', 'Comment gagner une commande offerte', () => [
+      card('#ffb020', [
+        gallery([B('Commande gratuite', 'Offerte, pour de vrai', 'faisceau', { size: 'l', bg: '#ffb020', accent: '#ff5a1f', ink: '#2a1200', round: 30, font: 'affiche', upper: true, tsize: 112, stickers: [st('🎁', 1000, 235, 270, -8), st('🎉', 832, 405, 100, -14), st('⭐', 1130, 92, 84, 18)] })]),
+        text("# Ta prochaine commande est offerte\n**Ce qu'il faut faire** : [[ce qu'il faut faire pour la gagner]]"),
         sep(),
-        text("### Comment la récupérer\n1. Remplis la condition ci-dessus\n2. Ouvre un ticket dans [[salon tickets]] avec ta preuve\n3. On vérifie, puis tu choisis ta commande"),
+        section("### Remplis la condition\nTon avancement se suit en ticket, demande quand tu veux.", 'image', C.badge('🤝', '1')),
+        section("### Montre ta preuve\nOuvre un ticket dans [[salon tickets]] avec ta capture.", 'image', C.badge('📸', '2')),
+        section("### Choisis ta commande\nOn vérifie, puis tu prends ce que tu veux dans [[salon boutiques]].", 'image', C.badge('🛍️', '3')),
         sep(),
-        text("### Les conditions\n- Valeur maximum : [[valeur maximum offerte]]\n- Une seule commande offerte par personne\n- Les doubles comptes et les fausses preuves annulent l'offre"),
+        text("**Les conditions**\n- Valeur maximum : **[[valeur maximum offerte]]**\n- Une seule commande offerte par personne\n- Doubles comptes et fausses preuves : offre annulée"),
         buttons([button('Réclamer ma commande', '[[salon tickets]]', '🎁'), button('Voir les boutiques', '[[salon boutiques]]', '🛍️')]),
       ]),
     ]),
@@ -86,4 +89,13 @@
     ]),
     T('vide', 'Page blanche', '', 'Une carte vide, à toi de jouer', () => [card('#5865f2', [text('# Ton titre\nTon texte ici.')])]),
   ];
+  // Réponses d'exemple : elles remplissent la vitrine, et servent de point de départ quand on prend un exemple.
+  all.demo = {
+    'délai': '2 à 5 jours', 'moyens de paiement': 'PayPal, virement, crypto', 'montant minimum': '20 €', 'valeur maximum offerte': '50 €', "ce qu'il faut faire pour la gagner": 'invite 5 amis qui passent commande',
+    'tes boutiques': 'Zara : 50 %\nNike : 40 %\n🆕 Apple : 20 %\nSephora : 35 %\nUber Eats : 60 %\nAmazon : 30 %\nIkea : 25 %\nDecathlon : 30 %\nBooking : en pause',
+    'récompense du parrain': '5 € sur ta prochaine commande', 'récompense du filleul': '10 % sur sa première commande', 'palier 1': '10 € offerts', 'palier 2': 'une commande offerte', 'palier 3': 'le rôle VIP',
+    'ce que fait le serveur en une phrase': 't\'aide à payer tes commandes moins cher', 'titre': 'Nouveauté', 'La nouvelle en une phrase': 'Dix nouvelles boutiques arrivent', 'Ce que ça change pour les membres': 'Tu peux déjà commander chez elles, avec les mêmes délais.', 'date': 'vendredi à 18 h', 'tout le monde, un rôle...': 'tout le monde', 'lien du bouton': 'https://discord.com', "ce que tu fais en cas de problème": 'On cherche une solution avec toi dans ton ticket.',
+  };
+  all.salons = { 'salon tickets': '🎫・tickets', 'salon boutiques': '🛍️・nos-boutiques', 'salon comment ça marche': '📖・comment-ça-marche', 'salon règles': '📜・règles' };
+  return all;
 });

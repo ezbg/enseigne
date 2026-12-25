@@ -16,6 +16,16 @@
 
 Rien à installer et aucun compte : tout reste dans ton navigateur.
 
+## Trois exemples prêts à prendre
+
+<table><tr>
+<td width="33%"><img src="docs/exemple-fonctionnement.jpg" alt="Exemple : comment ça marche"></td>
+<td width="33%"><img src="docs/exemple-boutiques.jpg" alt="Exemple : nos boutiques"></td>
+<td width="33%"><img src="docs/exemple-gratuite.jpg" alt="Exemple : commande gratuite"></td>
+</tr></table>
+
+[Voir les huit exemples dans l'outil](https://ezbg.github.io/enseigne/#exemples)
+
 ## Ce que ça fait
 
 | | |
