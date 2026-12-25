@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src https: data: blob:; connect-src https://discord.com https://cdn.discordapp.com https://media.discordapp.net blob: data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Enseigne, l'éditeur de messages Discord</title>
+<meta name="description" content="Compose tes règles, annonces et parrainages en cliquant sur le message, puis envoie-le sur ton serveur.">
+<meta name="theme-color" content="#1b1d33">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23232544'/%3E%3Cpath d='M9 8v16' stroke='%23a9b1ff' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M16 10h8M16 16h6M16 22h8' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1 class="brand"><span class="mark" aria-hidden="true"></span>Enseigne</h1>
+  <div class="title"><label class="sr" for="msgname">Nom du message</label><input id="msgname" maxlength="80" autocomplete="off" spellcheck="false"></div>
+  <div class="acts">
+    <button class="icon" id="undo" aria-label="Annuler" title="Annuler (Ctrl Z)"></button>
+    <button class="icon" id="redo" aria-label="Rétablir" title="Rétablir (Ctrl Maj Z)"></button>
+    <button class="ghost wide" id="share">Partager</button>
+    <button class="ghost wide" id="code">Code du bot</button>
+    <button class="go" id="send">Publier</button>
+  </div>
+</header>
+<main class="desk">
+  <aside class="left" id="left" aria-label="Messages et blocs">
+    <section class="pane" id="pane-add"><h2>Ajouter</h2><div class="pal" id="pal"></div></section>
+    <section class="pane grow" id="pane-msgs">
+      <div class="row"><h2>Mes messages</h2><button class="small" id="new">Nouveau</button></div>
+      <ul class="msgs" id="msgs"></ul>
+      <div class="row foot"><button class="small" id="import">Importer</button><button class="small" id="backup">Tout sauvegarder</button></div>
+    </section>
+  </aside>
+  <section class="stage" aria-label="Aperçu Discord">
+    <div class="view">
+      <div class="seg" id="theme" role="group" aria-label="Thème de l'aperçu"></div>
+      <div class="seg" id="width" role="group" aria-label="Largeur de l'aperçu"></div>
+      <button class="meter" id="meter"></button>
+    </div>
+    <div class="light" aria-hidden="true"></div>
+    <div class="screen" id="screen" data-theme="dark">
+      <div class="chan"><span aria-hidden="true">#</span><b id="chan"></b></div>
+      <div class="scroll" id="scroll">
+        <article class="msg">
+          <div class="av" id="av" aria-hidden="true"></div>
+          <div class="body">
+            <div class="who"><button id="whobtn" title="Changer le nom et l'avatar"></button><span class="app">APP</span><time id="now"></time></div>
+            <div class="blocks" id="blocks"></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+  <aside class="right" id="right" aria-label="Réglages">
+    <div class="insp" id="insp"></div>
+  </aside>
+</main>
+<nav class="tabs" aria-label="Panneaux">
+  <button data-tab="msgs">Messages</button><button data-tab="add">Ajouter</button><button data-tab="insp">Réglages</button><button data-tab="more">Plus</button>
+</nav>
+<dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<input type="file" id="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden multiple>
+<input type="file" id="json" accept=".json,application/json" hidden>
+<noscript><p class="noscript">Enseigne a besoin de JavaScript pour afficher l'aperçu.</p></noscript>
+<script src="core.js"></script>
+<script src="templates.js"></script>
+<script src="banner.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
