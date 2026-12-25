@@ -336,3 +336,4 @@ details[open]>:not(summary){margin-bottom:12px}
 @media (prefers-reduced-motion:reduce){*,:root{animation:none!important;transition:none!important}}
 
 .icon .mini{width:26px;height:26px;object-fit:contain;background:#fff;border-radius:6px;padding:2px}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
