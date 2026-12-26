@@ -156,6 +156,8 @@
   }
   const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 50);
 
+  // Dans une petite ligne, Discord prend « -# * note » pour une puce. L'aperçu montre l'astérisque : on l'envoie donc protégé, hors blocs de code.
+  const sent = t => t.split(/(```[^]*?```)/).map((p, i) => i % 2 ? p : p.replace(/^(\s*-#\s+)([-*])(?=\s)/gm, '$1\\$2')).join('');
   function toPayload(msg) {
     const files = [], paths = {}, used = new Set();
     const media = (m, color) => {
@@ -177,8 +179,8 @@
       switch (b.type) {
         case 'list': if (b.view === 'image' && b.rows.some(r => r.st !== 'head')) { let name = 'boutiques.png'; for (let i = 2; used.has(name); i++) name = `boutiques-${i}.png`; used.add(name); files.push({ name, media: { kind: 'wall', rows: b.rows, font: 'normal', ...b.look }, color }); return { type: 12, items: [{ media: { url: 'attachment://' + name }, description: listText(b).replace(/\n/g, ', ').slice(0, LIM.alt) }] }; }
         // sinon la liste part en texte
-        case 'text': return { type: 10, content: mdOf(b) };
-        case 'section': return { type: 9, components: [{ type: 10, content: b.md }], accessory: b.side === 'button' ? button(b.button) : { type: 11, media: { url: media(b.image, color) }, ...extras(b.image) } };
+        case 'text': return { type: 10, content: sent(mdOf(b)) };
+        case 'section': return { type: 9, components: [{ type: 10, content: sent(b.md) }], accessory: b.side === 'button' ? button(b.button) : { type: 11, media: { url: media(b.image, color) }, ...extras(b.image) } };
         case 'gallery': return { type: 12, items: b.items.map(m => ({ media: { url: media(m, color) }, ...extras(m) })) };
         case 'sep': return { type: 14, divider: b.line, spacing: b.big ? 2 : 1 };
         case 'buttons': return { type: 1, components: b.items.map(button) };
