@@ -47,16 +47,20 @@
         text("-# Serveur indépendant, sans lien avec les marques citées."),
       ]),
     ]),
-    T('rayons', 'Boutiques phares', '🛒・boutiques-phares', '24 boutiques en 3 rayons, celles qui donnent envie de commander', () => {
+    T('rayons', 'Boutiques phares', '🛒・boutiques-phares', '72 boutiques en 7 rayons, celles qui donnent envie de commander', () => {
       const rayon = (color, bg, title, names) => card(color, [text('## ' + title), Object.assign(list(), { view: 'image', look: { bg, accent: color, ink: null, font: 'normal' }, rows: names.split('|').map(r => { const k = r.lastIndexOf(' '); return { st: 'ok', name: r.slice(0, k), deal: '', icon: r.slice(k + 1) }; }) })]);
       return [
         card('#ff3d81', [
           gallery([B('Boutiques phares', 'Ton panier, en moins cher', 'faisceau', { size: 'l', bg: '#2a0a3d', bg2: '#ff3d81', accent: '#ff3d81', ink: '#ffffff', round: 30, font: 'affiche', upper: true, tsize: 112, fx: 'ombre', stickers: [st('🛍️', 1010, 225, 235, -8), st('⚡', 1125, 420, 110, 12), st('🔥', 860, 425, 100, -8)] })]),
           text("### Tu as déjà un panier en attente quelque part ?\nEnvoie-le en ticket et reçois ton prix **avant** de payer."),
         ]),
-        rayon('#b57bff', '#1c1030', '👕 Mode et baskets', "Nike 👟|Adidas ⚽|Zalando 🛍️|Zara 👗|H&M 👕|Ralph Lauren 🧥|Levi's 👖|Hollister 🌊|Abercrombie 🧢|Stussy 🛹|Gymshark 💪|Victoria's Secret 🎀"),
-        rayon('#3ea6ff', '#0a1c30', '🎧 Tech et bons plans', "Amazon 📦|AliExpress 🛒|Back Market ♻️|Dreame 🧹|Logitech 🎮|Philips 🪒"),
-        rayon('#ff7ab6', '#2d0f1f', '✨ Beauté, bijoux et lunettes', "Huda Beauty 💄|Rituals 🕯️|My Origines 🧴|Pandora 💍|Ray-Ban 🕶️|Oakley 🥽"),
+        rayon('#ff6b35', '#2b120a', '👟 Baskets et sport', "Nike 👟|Adidas ⚽|JD Sports 🧢|Courir 🏃|Asics 🎽|Salomon ⛰️|ON Running ☁️|Puma 🏆|Converse ⭐|Gymshark 💪|Venum 🥊|Columbia 🏔️"),
+        rayon('#b57bff', '#1c1030', '👕 Mode', "Zalando 🛍️|Zara 👗|H&M 👕|Asos 👚|Shein 👜|Bershka 🧥|Pull & Bear 🧦|Levi's 👖|Hollister 🌊|Abercrombie 🏈|Massimo Dutti 👔|Victoria's Secret 🎀"),
+        rayon('#ffd166', '#29210a', '🧢 Marques et streetwear', "Ralph Lauren 🧥|Lacoste 🎾|Carhartt 🔨|Stussy 🛹|Ami Paris ❤️|Jacquemus 🍋|Axel Arigato 👟|Acne Studios 🧣|Rains 🌧️|Arte 🎨|Farfetch ✈️|Arc'teryx 🧗"),
+        rayon('#3ea6ff', '#0a1c30', '🎧 Tech et gaming', "Amazon 📦|Apple 📱|Back Market ♻️|Dreame 🧹|Dyson 💨|Sony 🎮|JBL 🔊|Logitech 🖱️|Philips 🪒|Canon 📷|Shark 🌀|AliExpress 🛒"),
+        rayon('#ff7ab6', '#2d0f1f', '💄 Beauté et parfums', "Sephora 💄|Huda Beauty 💋|Rituals 🕯️|My Origines 🧴|Jo Malone 🌸|The Ordinary 💧|Nocibé 🌹|MAC 💅"),
+        rayon('#5fe0d0', '#0a2523', '💍 Bijoux et lunettes', "Pandora 💍|Swarovski 💎|Ray-Ban 🕶️|Oakley 🥽|Histoire d'Or 📿|Casio ⌚|Meller 😎|Claire's 🎀"),
+        rayon('#6fdc6f', '#0e240f', '🏠 Maison et quotidien', "Lidl 🛒|H&M Home 🛋️|ManoMano 🔧|Songmics 🪑|KitchenAid 🍰|Kärcher 💦|Air Up 🥤|Bonsoirs 🛏️"),
         card('#ff3d81', [
           text("## Il y en a bien d'autres\nTa boutique n'est pas là ? Demande-la en ticket, ça n'engage à rien."),
           buttons([button('Envoyer mon panier', '[[salon tickets]]', '🎫'), button('Comment ça marche', '[[salon comment ça marche]]', '📖')]),
