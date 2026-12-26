@@ -47,6 +47,29 @@
         text("-# Serveur indépendant, sans lien avec les marques citées."),
       ]),
     ]),
+    T('rayons', 'Toutes nos boutiques', '🛒・toutes-les-boutiques', '140 boutiques en 9 rayons, les incontournables en premier', () => {
+      const rayon = (color, bg, title, names) => card(color, [text('## ' + title), Object.assign(list(), { view: 'image', look: { bg, accent: color, ink: null, font: 'normal' }, rows: names.split('|').map(name => ({ st: 'ok', name, deal: '', icon: '' })) })]);
+      return [
+        card('#ff3d81', [
+          gallery([B('Toutes nos boutiques', '140 marques, un seul ticket', 'faisceau', { size: 'l', bg: '#2a0a3d', bg2: '#ff3d81', accent: '#ff3d81', ink: '#ffffff', round: 30, font: 'affiche', upper: true, tsize: 104, fx: 'ombre', stickers: [st('🛍️', 1010, 225, 235, -8), st('⚡', 1125, 420, 110, 12), st('🔥', 860, 425, 100, -8)] })]),
+          text("### Tu as déjà un panier en attente quelque part ?\nTrouve ta boutique, envoie ton panier en ticket et reçois ton prix **avant** de payer."),
+        ]),
+        rayon('#ff3d81', '#2b0a1a', '🔥 Les incontournables', "Amazon|Shein|Temu|Zalando|Nike|Adidas|Zara|H&M|Asos|Apple|Sephora|Back Market"),
+        rayon('#ff6b35', '#2b120a', '👟 Baskets et sport', "JD Sports|Courir|Snipes|Size?|Asics|Salomon|Puma|Hoka|ON Running|Converse|Crocs|Timberland|Dr. Martens|Birkenstock|Wethenew|Footshop|Gymshark|Lululemon|Under Armour|Decathlon"),
+        rayon('#b57bff', '#1c1030', '👕 Mode', "Bershka|Pull & Bear|Stradivarius|Mango|Uniqlo|Levi's|Hollister|Abercrombie|Weekday|COS|Arket|Massimo Dutti|Boohoo|PrettyLittleThing|Oh Polly|About You|Victoria's Secret|Intimissimi|Celio|La Redoute"),
+        rayon('#ffd166', '#29210a', '🧢 Marques et streetwear', "Ralph Lauren|Lacoste|Carhartt|Stussy|Tommy Hilfiger|Calvin Klein|Hugo Boss|Supreme|Trapstar|Palm Angels|Ami Paris|Jacquemus|Maison Kitsuné|Casablanca|Stone Island|CP Company|Arc'teryx|Patagonia|Moncler|Canada Goose"),
+        rayon('#3ea6ff', '#0a1c30', '🎧 Tech et gaming', "Sony|JBL|Bose|Dyson|Dreame|Ninja|Logitech|Secretlab|Wooting|Micromania|Microsoft|Lenovo|Google Store|OnePlus|Meta Store|DJI|GoPro|Garmin|Rhinoshield|Cybertek"),
+        rayon('#ff7ab6', '#2d0f1f', '💄 Beauté et parfums', "Nocibé|Rituals|Huda Beauty|The Ordinary|MAC|YSL Beauty|Lancôme|Jo Malone|Estée Lauder|Guerlain|Marionnaud|ghd|My Origines|Horace|Flaconi|Arabian Oud"),
+        rayon('#5fe0d0', '#0a2523', '💍 Bijoux, montres et lunettes', "Pandora|Swarovski|Histoire d'Or|Messika|Ray-Ban|Oakley|Meller|Casio|Seiko|Fossil|Claire's|Marc Orian"),
+        rayon('#ff5a5a', '#2b0d0d', '💪 Fitness et nutrition', "Myprotein|Nutrimuscle|Bulk|ESN|Nutripure|Air Up|Venum|HomeFitness"),
+        rayon('#6fdc6f', '#0e240f', '🎁 Cadeaux, bons plans et voyages', "AliExpress|Rakuten|Veepee|Showroomprivé|Lego|Jellycat|PSG Store|NBA Store|Fanatics|Nespresso|Airbnb|Booking"),
+        card('#ff3d81', [
+          text("## Ta boutique n'est pas là ?\nIl y en a bien d'autres. Demande la tienne en ticket, ça n'engage à rien."),
+          buttons([button('Envoyer mon panier', '[[salon tickets]]', '🎫'), button('Comment ça marche', '[[salon comment ça marche]]', '📖')]),
+          text("-# Serveur indépendant, sans lien avec les marques citées."),
+        ]),
+      ];
+    }),
     T('gratuite', 'Commande gratuite', '🎁・commande-gratuite', 'Comment gagner une commande offerte', () => [
       card('#ffb020', [
         gallery([B('Commande gratuite', 'Offerte, pour de vrai', 'faisceau', { size: 'l', bg: '#ffb020', accent: '#ff5a1f', ink: '#2a1200', round: 30, font: 'affiche', upper: true, tsize: 112, stickers: [st('🎁', 1000, 235, 270, -8), st('🎉', 832, 405, 100, -14), st('⭐', 1130, 92, 84, 18)] })]),
